@@ -1,7 +1,7 @@
 from datetime import date as DateType
 from datetime import datetime as DateTimeType
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -19,6 +19,12 @@ def default_cashflow_type(direction: Direction) -> CashflowType:
         return "income"
 
     return "expense"
+
+
+class BulkTransactionCategoryUpdate(BaseModel):
+    import_batch_id: int = Field(gt=0)
+    transaction_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=100)
+    category: str = Field(min_length=1, max_length=100)
 
 
 class TransactionBase(BaseModel):

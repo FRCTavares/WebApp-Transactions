@@ -2,6 +2,7 @@ import { TransactionsPageView } from '../components/transactions/TransactionsPag
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import {
+  bulkUpdateTransactionCategory,
   createTransactionWithOwed,
   deleteTransaction,
   deleteTransactionWithLinkedOwed,
@@ -11,6 +12,7 @@ import {
   updateTransaction,
 } from '../api/transactions'
 import { getImportBatch } from '../api/imports'
+import { getTransactionCategoryOptions } from '../constants/categories'
 import type { TransactionFilterState } from '../components/TransactionFilters'
 import type { TransactionFormState } from '../components/TransactionForm'
 import { listTransactionCategories } from '../api/transactionCategories'
@@ -48,6 +50,11 @@ export function TransactionsPage() {
   const batchParam = searchParams.get('batch')
   const isBatchReview = batchParam !== null
   const batchId = getImportBatchId(batchParam)
+  const onlyUncategorised = isBatchReview && searchParams.get('uncategorised') === 'true'
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [isSavingCategories, setIsSavingCategories] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
   const [batch, setBatch] = useState<ImportBatch | null>(null)
   const [batchPage, setBatchPage] = useState(0)
   const [hasNextBatchPage, setHasNextBatchPage] = useState(false)
@@ -151,9 +158,10 @@ export function TransactionsPage() {
     return {
       direction,
       ...(batchId !== null ? { import_batch_id: batchId } : {}),
+      ...(onlyUncategorised ? { uncategorised_only: true } : {}),
       cashflow_type: activeFilters.cashflowType || undefined,
       search: activeFilters.search || undefined,
-      category: activeFilters.category || undefined,
+      category: onlyUncategorised ? undefined : activeFilters.category || undefined,
       source: activeFilters.source || undefined,
       date_from: activeFilters.dateFrom || monthDateRange.dateFrom || undefined,
       date_to: activeFilters.dateTo || monthDateRange.dateTo || undefined,
@@ -164,6 +172,7 @@ export function TransactionsPage() {
     const request = ++listRequest.current
     setError(null)
     if (isBatchReview) {
+      clearSelection()
       setTransactions([])
       setHasNextBatchPage(false)
       if (batchId === null) {
@@ -244,7 +253,7 @@ export function TransactionsPage() {
       listRequest.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [direction, monthKey])
+  }, [direction, monthKey, onlyUncategorised])
 
   function updateForm(field: keyof TransactionFormState, value: string) {
     setForm((currentForm) => ({
@@ -290,6 +299,7 @@ export function TransactionsPage() {
   function applyFilters(next: TransactionFilterState) {
     const nextParams = buildTransactionFilterUrl(next, direction)
     if (batchParam !== null) nextParams.set('batch', batchParam)
+    if (onlyUncategorised) nextParams.set('uncategorised', 'true')
     setSearchParams(nextParams, { replace: true })
     setBatchPage(0)
     loadTransactions(next, 0)
@@ -299,7 +309,57 @@ export function TransactionsPage() {
     if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
     const nextParams = buildTransactionFilterUrl(filters, nextDirection)
     if (batchParam !== null) nextParams.set('batch', batchParam)
+    if (onlyUncategorised) nextParams.set('uncategorised', 'true')
     setSearchParams(nextParams, { replace: true })
+  }
+
+  function clearSelection() {
+    setSelectedIds([])
+    setBulkCategory('')
+    setBulkError(null)
+  }
+
+  function toggleSelection(id: number) {
+    setBulkCategory('')
+    setBulkError(null)
+    setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])
+  }
+
+  const selectedTransactions = transactions.filter((row) => selectedIds.includes(row.id))
+  const compatibleCategories = selectedTransactions.map((row) =>
+    getTransactionCategoryOptions(row.direction, row.cashflow_type, categoryOptions),
+  )
+  const bulkOptions = (compatibleCategories[0] ?? []).filter((category) =>
+    compatibleCategories.every((options) => options.some((option) => option.toLowerCase() === category.toLowerCase())),
+  )
+
+  async function saveBulkCategory() {
+    if (batchId === null || !selectedIds.length || !bulkOptions.includes(bulkCategory) || isSavingCategories) return
+    const request = listRequest.current
+    setIsSavingCategories(true)
+    setBulkError(null)
+    setMessage(null)
+    try {
+      const { updated } = await bulkUpdateTransactionCategory(batchId, selectedIds, bulkCategory)
+      if (request !== listRequest.current) return
+      setMessage(updated === 1 ? 'Category updated for 1 transaction.' : `Category updated for ${updated} transactions.`)
+      loadTransactions()
+    } catch (reason) {
+      if (request === listRequest.current) {
+        setBulkError(reason instanceof Error ? reason.message : 'Could not update categories.')
+      }
+    } finally {
+      setIsSavingCategories(false)
+    }
+  }
+
+  function toggleUncategorised(checked: boolean) {
+    if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
+    const next = new URLSearchParams(searchParams)
+    next.delete('category')
+    if (checked) next.set('uncategorised', 'true')
+    else next.delete('uncategorised')
+    setSearchParams(next, { replace: true })
   }
 
   function changeBatchPage(page: number) {
@@ -561,6 +621,12 @@ export function TransactionsPage() {
   const viewProps = {
     direction, error, message, dataWarning, isTransactionsLoading,
     isBatchReview, batch, batchPage, hasNextBatchPage, onBatchPageChange: changeBatchPage,
+    bulkReview: isBatchReview ? {
+      onlyUncategorised, onToggleUncategorised: toggleUncategorised,
+      selectedIds, onToggleSelection: toggleSelection, onClear: clearSelection,
+      category: bulkCategory, onCategoryChange: setBulkCategory, options: bulkOptions,
+      busy: isSavingCategories, error: bulkError, onSave: saveBulkCategory,
+    } : undefined,
     filters, categoryOptions, form, editForm,
     transactions: displayTransactions,
     editingTransaction, deleteDraftTransaction, deletePreview,

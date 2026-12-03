@@ -48,6 +48,7 @@ export type Transaction = {
 
 export type TransactionFilters = {
   import_batch_id?: number
+  uncategorised_only?: boolean
   direction?: Direction
   cashflow_type?: CashflowType
   category?: string
@@ -581,6 +582,14 @@ export type ImportBatch = {
   rows_inserted: number
   rows_skipped: number
   status: string
+}
+
+export type ImportBatchRollbackPreview = {
+  transactions: number
+  investment_events: number
+  owed_items: number
+  wealth_snapshots: number
+  blockers: string[]
 }
 
 export type DescriptionRule = {

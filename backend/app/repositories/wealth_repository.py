@@ -141,6 +141,7 @@ class WealthRepository:
         import_batch_id: int,
         *,
         user_id: str,
+        commit: bool = True,
     ) -> int:
         snapshots = list(
             self.db.scalars(
@@ -155,7 +156,10 @@ class WealthRepository:
         for snapshot in snapshots:
             self.db.delete(snapshot)
 
-        self.db.commit()
+        if commit:
+            self.db.commit()
+        else:
+            self.db.flush()
         return deleted_count
 
 

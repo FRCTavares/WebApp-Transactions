@@ -390,3 +390,28 @@
     gap: var(--space-3);
   }
 }
+
+.import-rollback-file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.import-rollback-counts {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-6) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.import-rollback-counts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.import-rollback-counts dd {
+  margin: 0;
+  font-weight: 700;
+}

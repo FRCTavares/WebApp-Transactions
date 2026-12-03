@@ -9,6 +9,7 @@ import {
   listImportBatchInvestmentEvents,
   listImportBatchTransactions,
   previewImport,
+  previewImportBatchRollback,
 } from '../api/imports'
 import { StatusMessage } from '../components/StatusMessage'
 import { TransactionTable } from '../components/TransactionTable'
@@ -21,13 +22,14 @@ import {
 import type {
   Direction,
   ImportBatch,
+  ImportBatchRollbackPreview,
   ImportPreviewInvestmentEvent,
   ImportPreviewResponse,
   InvestmentEvent,
   Transaction,
 } from '../types/api'
 import { formatDate } from '../utils/format'
-import { Badge, Button, EmptyState, Icon, PageHeader } from '../components/ui'
+import { Badge, Button, EmptyState, Icon, Modal, PageHeader } from '../components/ui'
 import type { BadgeTone } from '../components/ui'
 import { formatSource, toSentenceCase } from '../utils/badgeLabels'
 import {
@@ -111,6 +113,13 @@ export function ImportPage() {
   const [reviewBatch, setReviewBatch] = useState<{ id: number; direction: Direction } | null>(null)
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null)
   const [batches, setBatches] = useState<ImportBatch[]>([])
+  const [rollback, setRollback] = useState<{
+    batch: ImportBatch
+    impact?: ImportBatchRollbackPreview
+    error?: string
+  } | null>(null)
+  const [isRollingBack, setIsRollingBack] = useState(false)
+  const rollbackRequest = useRef(0)
   const [selectedBatch, setSelectedBatch] = useState<ImportBatch | null>(null)
   const [batchTransactions, setBatchTransactions] = useState<Transaction[]>([])
   const [batchInvestmentEvents, setBatchInvestmentEvents] = useState<InvestmentEvent[]>([])
@@ -338,20 +347,36 @@ export function ImportPage() {
     setIsLoadingBatchRows(false)
   }
 
-  async function handleDeleteBatch(batch: ImportBatch) {
-    const confirmed = window.confirm(
-      `Rollback import batch ${batch.id}? This will delete ${batch.rows_inserted} imported rows from "${batch.filename}".`,
-    )
+  function closeRollback() {
+    rollbackRequest.current += 1
+    setRollback(null)
+  }
 
-    if (!confirmed) {
-      return
+  async function openRollback(batch: ImportBatch) {
+    const request = ++rollbackRequest.current
+    setRollback({ batch })
+    try {
+      const impact = await previewImportBatchRollback(batch.id)
+      if (request === rollbackRequest.current) setRollback({ batch, impact })
+    } catch (reason) {
+      if (request === rollbackRequest.current) {
+        setRollback({ batch, error: reason instanceof Error ? reason.message : 'Could not load rollback impact.' })
+      }
     }
+  }
 
+  async function handleDeleteBatch() {
+    if (!rollback?.impact || rollback.impact.blockers.length || isRollingBack) return
+    const { batch, impact } = rollback
+    setIsRollingBack(true)
     setError(null)
     setMessage(null)
 
     try {
-      await deleteImportBatch(batch.id)
+      await deleteImportBatch(batch.id,
+        impact.transactions + impact.investment_events + impact.owed_items + impact.wealth_snapshots,
+      )
+      closeRollback()
       setReviewBatch((value) => value?.id === batch.id ? null : value)
       setMessage(`Import batch ${batch.id} rolled back.`)
 
@@ -363,7 +388,9 @@ export function ImportPage() {
 
       loadBatches()
     } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to rollback import batch')
+      setRollback({ batch, error: caughtError instanceof Error ? caughtError.message : 'Failed to roll back import.' })
+    } finally {
+      setIsRollingBack(false)
     }
   }
 
@@ -718,7 +745,7 @@ export function ImportPage() {
                         variant="danger"
                         iconLeft={Undo2}
                         className="import-history-rollback-button"
-                        onClick={() => handleDeleteBatch(batch)}
+                        onClick={() => void openRollback(batch)}
                       >
                         Rollback
                       </Button>
@@ -730,6 +757,45 @@ export function ImportPage() {
           </table>
         </div>
       </section>
+
+      {rollback && (
+        <Modal
+          title="Roll back this import?"
+          onClose={closeRollback}
+          isCloseDisabled={isRollingBack}
+          footer={<>
+            <Button onClick={closeRollback} disabled={isRollingBack}>Cancel</Button>
+            {rollback.error && <Button onClick={() => void openRollback(rollback.batch)}>Reload impact</Button>}
+            <Button
+              variant="danger"
+              loading={isRollingBack}
+              disabled={!rollback.impact || rollback.impact.blockers.length > 0}
+              onClick={() => void handleDeleteBatch()}
+            >
+              Roll back import
+            </Button>
+          </>}
+        >
+          <p className="import-rollback-file"><strong>{rollback.batch.filename}</strong> · Imported {formatDate(rollback.batch.imported_at)}</p>
+          {rollback.error && <p className="status status-error" role="alert">{rollback.error}</p>}
+          {!rollback.impact && !rollback.error && <p role="status">Checking which records would be removed…</p>}
+          {rollback.impact && (
+            <>
+              <dl className="import-rollback-counts">
+                <div><dt>Transactions</dt><dd>{rollback.impact.transactions}</dd></div>
+                <div><dt>Investment events</dt><dd>{rollback.impact.investment_events}</dd></div>
+                {rollback.impact.owed_items > 0 && <div><dt>Owed items</dt><dd>{rollback.impact.owed_items}</dd></div>}
+                {rollback.impact.wealth_snapshots > 0 && <div><dt>Wealth snapshots</dt><dd>{rollback.impact.wealth_snapshots}</dd></div>}
+              </dl>
+              {rollback.impact.blockers.length > 0 ? (
+                <ul className="status status-error">{rollback.impact.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+              ) : (
+                <p className="muted small">Rolling back removes these records and the batch from import history.</p>
+              )}
+            </>
+          )}
+        </Modal>
+      )}
 
       {selectedBatch && (
         <section className="review-section">

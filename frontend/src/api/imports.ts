@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPostForm } from './client'
 import type {
   ImportBatch,
+  ImportBatchRollbackPreview,
   ImportCommitResponse,
   ImportPreviewResponse,
   InvestmentEvent,
@@ -55,8 +56,12 @@ export function listImportBatchInvestmentEvents(batchId: number) {
   )
 }
 
-export function deleteImportBatch(batchId: number) {
-  return apiDelete(`/api/import/batches/${batchId}`)
+export function previewImportBatchRollback(batchId: number) {
+  return apiGet<ImportBatchRollbackPreview>(`/api/import/batches/${batchId}/rollback-preview`)
+}
+
+export function deleteImportBatch(batchId: number, expectedTotal: number) {
+  return apiDelete(`/api/import/batches/${batchId}?expected_total=${expectedTotal}`)
 }
 
 

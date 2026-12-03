@@ -36,6 +36,7 @@ const cashflowTypeOptions = [
 type TransactionFiltersProps = {
   direction: 'in' | 'out'
   isBatchReview?: boolean
+  onlyUncategorised?: boolean
   filters: TransactionFilterState
   categoryOptions: TransactionCategory[]
   onChange: (field: keyof TransactionFilterState, value: string | boolean) => void
@@ -45,6 +46,7 @@ type TransactionFiltersProps = {
 export function TransactionFilters({
   direction,
   isBatchReview = false,
+  onlyUncategorised = false,
   filters,
   categoryOptions,
   onChange,
@@ -95,7 +97,7 @@ export function TransactionFilters({
           />
         </label>
 
-        <CategorySelect
+        {!onlyUncategorised && <CategorySelect
           label="Category"
           value={filters.category}
           onChange={(value) => onChange('category', value)}
@@ -107,7 +109,7 @@ export function TransactionFilters({
           )}
           placeholder="All categories"
           allowCreate={false}
-        />
+        />}
 
         <label>
           Source

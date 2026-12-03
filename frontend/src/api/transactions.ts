@@ -20,6 +20,14 @@ export function exportTransactionsCsv(filters: TransactionFilters = {}) {
   return apiGetBlob(`/api/transactions/export${buildQuery(filters)}`)
 }
 
+export function bulkUpdateTransactionCategory(batchId: number, ids: number[], category: string) {
+  return apiPostJson<{ updated: number }>('/api/transactions/commands/bulk-category', {
+    import_batch_id: batchId,
+    transaction_ids: ids,
+    category,
+  })
+}
+
 export function createTransaction(payload: TransactionCreatePayload) {
   return apiPostJson<Transaction>('/api/transactions', payload)
 }

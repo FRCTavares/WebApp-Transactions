@@ -508,6 +508,7 @@ class OwedRepository:
         self,
         import_batch_id: int,
         user_id: str,
+        commit: bool = True,
     ) -> int:
         statement = (
             sqlalchemy_delete(OwedItem)
@@ -515,6 +516,7 @@ class OwedRepository:
             .where(OwedItem.user_id == user_id)
         )
         result = self.db.execute(statement)
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
         return result.rowcount or 0

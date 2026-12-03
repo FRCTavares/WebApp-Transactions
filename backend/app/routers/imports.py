@@ -11,7 +11,7 @@ from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.wealth_repository import WealthRepository
 from app.schemas.fx_match import FxMatchPreviewResponse
 from app.security.rate_limit import enforce_upload_rate_limit
-from app.schemas.import_batch import ImportBatchDeleteResponse, ImportBatchRead
+from app.schemas.import_batch import ImportBatchDeleteResponse, ImportBatchRead, ImportBatchRollbackPreview
 from app.schemas.import_preview import ImportPreviewResponse
 from app.schemas.investment_event import InvestmentEventRead
 from app.schemas.transaction import TransactionRead
@@ -148,13 +148,23 @@ def list_import_batch_investment_events(
     )
 
 
-@router.delete("/batches/{batch_id}", response_model=ImportBatchDeleteResponse)
-def delete_import_batch(
+@router.get("/batches/{batch_id}/rollback-preview", response_model=ImportBatchRollbackPreview)
+def preview_import_batch_rollback(
     batch_id: int,
     service: ImportService = Depends(get_import_service),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    return service.delete_import_batch(batch_id, current_user=current_user)
+    return service.preview_import_batch_rollback(batch_id, current_user=current_user)
+
+
+@router.delete("/batches/{batch_id}", response_model=ImportBatchDeleteResponse)
+def delete_import_batch(
+    batch_id: int,
+    expected_total: int | None = Query(default=None, ge=0),
+    service: ImportService = Depends(get_import_service),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    return service.delete_import_batch(batch_id, current_user=current_user, expected_total=expected_total)
 
 
 @router.post(

@@ -3,6 +3,7 @@ from zipfile import BadZipFile
 
 from fastapi import HTTPException, status
 from openpyxl.utils.exceptions import InvalidFileException
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.current_user import CurrentUser
@@ -16,7 +17,11 @@ from app.importers.revolut import RevolutImporter
 from app.importers.trading212 import Trading212Importer
 from app.models.import_batch import ImportBatch
 from app.models.investment_event import InvestmentEvent
+from app.models.owed_item import OwedItem
+from app.models.owed_payment import OwedPayment, OwedPaymentAllocation
 from app.models.transaction import Transaction
+from app.models.wealth_snapshot import WealthSnapshot
+from app.schemas.import_batch import ImportBatchRollbackPreview
 from app.repositories.import_batch_repository import ImportBatchRepository
 from app.repositories.investment_event_repository import InvestmentEventRepository
 from app.repositories.owed_repository import OwedRepository
@@ -131,42 +136,109 @@ class ImportService:
             user_id=current_user.id,
         )
 
+    def preview_import_batch_rollback(
+        self, import_batch_id: int, *, current_user: CurrentUser,
+    ) -> ImportBatchRollbackPreview:
+        self.get_import_batch(import_batch_id, current_user=current_user)
+        db = self.transaction_repository.db
+
+        def batch_rows(model):
+            return select(model.id).where(
+                model.import_batch_id == import_batch_id, model.user_id == current_user.id,
+            )
+
+        def count(model):
+            return db.scalar(select(func.count()).select_from(batch_rows(model).subquery())) or 0
+
+        transactions = batch_rows(Transaction)
+        owed_items = batch_rows(OwedItem)
+        blockers = []
+        if db.scalar(select(OwedPayment.id).where(
+            OwedPayment.linked_transaction_id.in_(transactions),
+        ).limit(1)) is not None or db.scalar(select(OwedPaymentAllocation.id).where(
+            OwedPaymentAllocation.owed_item_id.in_(owed_items),
+        ).limit(1)) is not None:
+            blockers.append("This import has linked repayments. Resolve those links before rolling it back.")
+
+        if db.scalar(select(OwedItem.id).where(
+            OwedItem.linked_transaction_id.in_(transactions),
+            OwedItem.id.not_in(owed_items),
+        ).limit(1)) is not None:
+            blockers.append("Transactions in this import are linked to owed items outside the batch.")
+
+        if db.scalar(select(InvestmentEvent.id).where(
+            or_(InvestmentEvent.transaction_id.in_(transactions),
+                InvestmentEvent.matched_transaction_id.in_(transactions)),
+            InvestmentEvent.id.not_in(batch_rows(InvestmentEvent)),
+        ).limit(1)) is not None:
+            blockers.append("Transactions in this import are linked to investment events outside the batch.")
+
+        return ImportBatchRollbackPreview(
+            transactions=count(Transaction),
+            investment_events=count(InvestmentEvent),
+            owed_items=count(OwedItem),
+            wealth_snapshots=count(WealthSnapshot),
+            blockers=blockers,
+        )
+
     def delete_import_batch(
         self,
         import_batch_id: int,
         *,
         current_user: CurrentUser,
+        expected_total: int | None = None,
     ) -> dict[str, int | str]:
-        import_batch = self.get_import_batch(import_batch_id, current_user=current_user)
-
-        deleted_investment_events = 0
-        deleted_owed_items = 0
-        deleted_wealth_snapshots = 0
-
-        if self.investment_event_repository is not None:
-            deleted_investment_events = (
-                self.investment_event_repository.delete_by_import_batch(
-                    import_batch_id=import_batch_id,
-                    user_id=current_user.id,
-                )
-            )
-
-        if self.owed_repository is not None:
-            deleted_owed_items = self.owed_repository.delete_by_import_batch(
-                import_batch_id=import_batch_id,
-                user_id=current_user.id,
-            )
-
-        if self.wealth_repository is not None:
-            deleted_wealth_snapshots = self.wealth_repository.delete_snapshots_by_import_batch(
-                import_batch_id,
-                user_id=current_user.id,
-            )
-
-        deleted_transactions = self.transaction_repository.delete_by_import_batch(
-            import_batch_id=import_batch_id,
-            user_id=current_user.id,
+        db = self.transaction_repository.db
+        user_id = current_user.id
+        import_batch = db.scalar(
+            select(ImportBatch).where(
+                ImportBatch.id == import_batch_id, ImportBatch.user_id == user_id,
+            ).with_for_update()
         )
+        if import_batch is None:
+            raise HTTPException(status_code=404, detail="Import batch not found")
+
+        db.scalars(
+            select(Transaction.id).where(
+                Transaction.import_batch_id == import_batch_id, Transaction.user_id == user_id,
+            ).order_by(Transaction.id).with_for_update()
+        ).all()
+        impact = self.preview_import_batch_rollback(import_batch_id, current_user=current_user)
+        if impact.blockers:
+            raise HTTPException(status_code=409, detail=" ".join(impact.blockers))
+        if expected_total is not None and expected_total != (
+            impact.transactions + impact.investment_events + impact.owed_items + impact.wealth_snapshots
+        ):
+            raise HTTPException(status_code=409, detail="The import changed. Review the rollback again.")
+
+        source = import_batch.source
+        filename = import_batch.filename
+        try:
+            deleted_investment_events = self.investment_event_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.investment_event_repository is not None else 0
+            deleted_owed_items = self.owed_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.owed_repository is not None else 0
+            deleted_wealth_snapshots = self.wealth_repository.delete_snapshots_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.wealth_repository is not None else 0
+            deleted_transactions = self.transaction_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            )
+            if expected_total is not None and expected_total != (
+                deleted_transactions + deleted_investment_events + deleted_owed_items + deleted_wealth_snapshots
+            ):
+                raise HTTPException(status_code=409, detail="The import changed. Review the rollback again.")
+            self.import_batch_repository.delete(import_batch)
+        except IntegrityError as error:
+            db.rollback()
+            raise HTTPException(
+                status_code=409, detail="This import has linked records and could not be rolled back.",
+            ) from error
+        except Exception:
+            db.rollback()
+            raise
 
         deleted_total = (
             deleted_transactions
@@ -174,11 +246,6 @@ class ImportService:
             + deleted_owed_items
             + deleted_wealth_snapshots
         )
-
-        source = import_batch.source
-        filename = import_batch.filename
-
-        self.import_batch_repository.delete(import_batch)
 
         return {
             "import_batch_id": import_batch_id,
