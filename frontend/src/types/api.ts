@@ -47,6 +47,7 @@ export type Transaction = {
 }
 
 export type TransactionFilters = {
+  import_batch_id?: number
   direction?: Direction
   cashflow_type?: CashflowType
   category?: string
@@ -493,6 +494,11 @@ export type CategorySummaryResponse = {
   month: number | null
   direction: Direction | null
   items: CategorySummaryItem[]
+}
+
+export type ImportCommitResponse = {
+  import_batch_id: number
+  transactions_inserted: number
 }
 
 export type ImportPreviewTransaction = {

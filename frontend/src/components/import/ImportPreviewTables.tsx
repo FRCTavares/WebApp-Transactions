@@ -63,7 +63,7 @@ export function PreviewTransactionsTable({
                   {transaction.category ? (
                     <Badge>{transaction.category}</Badge>
                   ) : (
-                    <span className="muted">-</span>
+                    <span className="muted">Uncategorised</span>
                   )}
                 </td>
                 <td>

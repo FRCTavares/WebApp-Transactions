@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.auth.current_user import LOCAL_DEFAULT_USER_ID
+from app.models.import_batch import ImportBatch
 from app.models.transaction import Transaction
 
 
@@ -148,3 +149,55 @@ def test_list_transactions_combines_filters(client, db_session):
 
     assert len(data) == 1
     assert data[0]["id"] == matching_transaction.id
+
+
+def test_import_batch_scope_spans_months_and_applies_to_exports(client, db_session):
+    batch = ImportBatch(
+        user_id=LOCAL_DEFAULT_USER_ID, source="revolut", filename="statement.csv",
+        rows_total=3, rows_inserted=3, rows_skipped=0, status="success",
+    )
+    db_session.add(batch)
+    db_session.commit()
+
+    for day, description, direction in (
+        (date(2026, 5, 28), "Batch coffee", "out"),
+        (date(2026, 6, 2), "Batch groceries", "out"),
+        (date(2026, 6, 2), "Batch salary", "in"),
+        (date(2026, 6, 2), "Unrelated transaction", "out"),
+    ):
+        row = create_transaction(
+            db_session, transaction_date=day, description=description,
+            raw_description=description, amount="10.00", direction=direction,
+        )
+        if description.startswith("Batch"):
+            row.import_batch_id = batch.id
+            db_session.commit()
+
+    params = {"import_batch_id": batch.id, "direction": "out"}
+    response = client.get("/api/transactions", params=params)
+    assert response.status_code == 200
+    assert [row["description"] for row in response.json()] == [
+        "Batch groceries", "Batch coffee",
+    ]
+    export = client.get("/api/transactions/export", params=params)
+    assert export.status_code == 200
+    assert "Batch coffee" in export.text
+    assert "Unrelated transaction" not in export.text
+    assert "Batch salary" not in export.text
+
+    missing_id = batch.id + 1
+    assert client.get("/api/transactions", params={"import_batch_id": missing_id}).status_code == 404
+    assert client.get("/api/transactions/export", params={"import_batch_id": missing_id}).status_code == 404
+
+    private_batch = ImportBatch(
+        user_id="another-user", source="revolut", filename="private.csv",
+        rows_total=0, rows_inserted=0, rows_skipped=0, status="success",
+    )
+    db_session.add(private_batch)
+    db_session.commit()
+    assert client.get(
+        "/api/transactions", params={"import_batch_id": private_batch.id},
+    ).status_code == 404
+    assert client.get(
+        "/api/transactions/export", params={"import_batch_id": private_batch.id},
+    ).status_code == 404

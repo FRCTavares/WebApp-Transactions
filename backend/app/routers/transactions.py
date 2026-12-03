@@ -114,6 +114,7 @@ def list_transactions(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     search: str | None = Query(default=None, min_length=1),
+    import_batch_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     service: TransactionService = Depends(get_transaction_service),
@@ -128,6 +129,7 @@ def list_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        import_batch_id=import_batch_id,
         limit=limit,
         offset=offset,
     )
@@ -148,6 +150,7 @@ def export_transactions(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     search: str | None = Query(default=None, min_length=1),
+    import_batch_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=10000, ge=1, le=50000),
     offset: int = Query(default=0, ge=0),
     service: TransactionService = Depends(get_transaction_service),
@@ -162,6 +165,7 @@ def export_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        import_batch_id=import_batch_id,
         limit=limit,
         offset=offset,
     )

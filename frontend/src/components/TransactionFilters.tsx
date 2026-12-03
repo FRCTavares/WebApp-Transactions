@@ -35,6 +35,7 @@ const cashflowTypeOptions = [
 
 type TransactionFiltersProps = {
   direction: 'in' | 'out'
+  isBatchReview?: boolean
   filters: TransactionFilterState
   categoryOptions: TransactionCategory[]
   onChange: (field: keyof TransactionFilterState, value: string | boolean) => void
@@ -43,6 +44,7 @@ type TransactionFiltersProps = {
 
 export function TransactionFilters({
   direction,
+  isBatchReview = false,
   filters,
   categoryOptions,
   onChange,
@@ -69,7 +71,7 @@ export function TransactionFilters({
         <div>
           <strong>Filters</strong>
           <span>
-            {activeFilterCount > 0 ? `${activeFilterCount} active` : 'Current month'}
+            {activeFilterCount > 0 ? `${activeFilterCount} active` : isBatchReview ? 'All batch dates' : 'Current month'}
           </span>
         </div>
         <Button
@@ -162,14 +164,14 @@ export function TransactionFilters({
         </details>
 
         <div className="transaction-filter-actions">
-          <label className="transaction-filter-checkbox">
+          {!isBatchReview && <label className="transaction-filter-checkbox">
             <input
               type="checkbox"
               checked={filters.showFullyOwed}
               onChange={(event) => onChange('showFullyOwed', event.target.checked)}
             />
             <span>{direction === "in" ? "Show fully allocated repayments" : "Show fully owed"}</span>
-          </label>
+          </label>}
 
           {activeFilterCount > 0 && (
             <span className="transaction-filter-count">

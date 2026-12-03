@@ -1,4 +1,5 @@
 import type { FormEvent } from "react"
+import { Link } from "react-router"
 import { Download, Plus } from 'lucide-react'
 import { StatusMessage } from "../StatusMessage"
 import { GlobalPeriodSelector } from "../GlobalPeriodSelector"
@@ -17,6 +18,7 @@ import {
 } from "../TransactionTable"
 import type {
   Direction,
+  ImportBatch,
   OwedItem,
   Transaction,
   TransactionCategory,
@@ -38,6 +40,11 @@ export type TransactionsPageViewProps = {
   message: string | null
   dataWarning: string | null
   isTransactionsLoading: boolean
+  isBatchReview: boolean
+  batch: ImportBatch | null
+  batchPage: number
+  hasNextBatchPage: boolean
+  onBatchPageChange: (page: number) => void
   filters: TransactionFilterState
   categoryOptions: TransactionCategory[]
   form: TransactionFormState
@@ -135,7 +142,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
   return (
     <section className={`app-page transactions-page transactions-page-${props.direction}`}>
       <PageHeader
-        title={props.direction === 'in' ? 'Money In' : 'Money Out'}
+        title={props.isBatchReview ? "Review imported transactions" : props.direction === 'in' ? 'Money In' : 'Money Out'}
         meta={
           <SegmentedControl
             label="Transaction direction"
@@ -150,17 +157,18 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
         }
         actions={
           <>
-            <GlobalPeriodSelector />
+            {!props.isBatchReview && <GlobalPeriodSelector />}
             <span className="desktop-only">
               <Button
                 type="button"
                 iconLeft={Download}
                 onClick={props.onExportCsv}
+                disabled={props.isBatchReview && (props.isTransactionsLoading || Boolean(props.error))}
               >
                 Export CSV
               </Button>
             </span>
-            <Button
+            {!props.isBatchReview && <Button
               type="button"
               variant="primary"
               iconLeft={props.isCreateFormOpen ? undefined : Plus}
@@ -174,11 +182,21 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
               }}
             >
               {props.isCreateFormOpen ? 'Close' : 'Add'}
-            </Button>
+            </Button>}
           </>
         }
       />
       <StatusMessage error={props.error} message={props.message} />
+      {props.isBatchReview && (
+        <div className="panel-card">
+          {props.batch && <strong>{props.batch.filename}</strong>}
+          <p>Showing only transactions from this import across all dates, unless you set a date filter.</p>
+          <div className="action-group">
+            <Link to="/import">Back to import history</Link>
+            <Link to="/transactions">Exit batch review</Link>
+          </div>
+        </div>
+      )}
 
       {props.dataWarning && (
         <p className="status status-info" role="status">
@@ -188,6 +206,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
 
       <TransactionFilters
         direction={props.direction}
+        isBatchReview={props.isBatchReview}
         filters={props.filters}
         categoryOptions={props.categoryOptions}
         onChange={props.onFilterChange}
@@ -249,6 +268,17 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
           onMarkOwed={props.direction === 'out' ? props.onMarkOwed : undefined}
           categoryOptions={props.categoryOptions}
         />
+      )}
+      {props.isBatchReview && !props.error && (props.batchPage > 0 || props.hasNextBatchPage) && (
+        <nav className="action-group" aria-label="Imported transaction pages">
+          <Button disabled={props.isTransactionsLoading || props.batchPage === 0} onClick={() => props.onBatchPageChange(props.batchPage - 1)}>
+            Previous page
+          </Button>
+          <span>Page {props.batchPage + 1}</span>
+          <Button disabled={props.isTransactionsLoading || !props.hasNextBatchPage} onClick={() => props.onBatchPageChange(props.batchPage + 1)}>
+            Next page
+          </Button>
+        </nav>
       )}
       {props.editingTransaction && (
         <TransactionEditDialog

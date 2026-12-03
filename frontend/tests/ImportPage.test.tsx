@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,7 +84,7 @@ describe('import preview workflow', () => {
     })
 
     const user = userEvent.setup()
-    render(<ImportPage />)
+    render(<MemoryRouter><ImportPage /></MemoryRouter>)
 
     const file = new File(['date,amount'], 'transactions.csv', {
       type: 'text/csv',
@@ -132,10 +133,10 @@ describe('import preview workflow', () => {
         },
       ],
     })
-    mocks.commitImport.mockResolvedValue({})
+    mocks.commitImport.mockResolvedValue({ import_batch_id: 17, transactions_inserted: 1 })
 
     const user = userEvent.setup()
-    render(<ImportPage />)
+    render(<MemoryRouter><ImportPage /></MemoryRouter>)
 
     const file = new File(['date,amount'], 'transactions.csv', {
       type: 'text/csv',
@@ -164,6 +165,8 @@ describe('import preview workflow', () => {
       'preview-2',
     )
     expect(await screen.findByText('Import committed.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Review imported transactions' }))
+      .toHaveAttribute('href', '/transactions?batch=17')
   })
 
 })

@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { ApiError } from '../api/client'
+import { getImportBatchReviewPath } from '../utils/transactionFilterUrl'
 import {
   commitImport,
   deleteImportBatch,
@@ -16,6 +19,7 @@ import {
   PreviewTransactionsTable,
 } from '../components/import/ImportPreviewTables'
 import type {
+  Direction,
   ImportBatch,
   ImportPreviewInvestmentEvent,
   ImportPreviewResponse,
@@ -102,6 +106,9 @@ function canRemainUnresolved(
 export function ImportPage() {
   const [source, setSource] = useState(SOURCES[0])
   const [file, setFile] = useState<File | null>(null)
+  const previewRequest = useRef(0)
+  const [isPreviewing, setIsPreviewing] = useState(false)
+  const [reviewBatch, setReviewBatch] = useState<{ id: number; direction: Direction } | null>(null)
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null)
   const [batches, setBatches] = useState<ImportBatch[]>([])
   const [selectedBatch, setSelectedBatch] = useState<ImportBatch | null>(null)
@@ -149,6 +156,16 @@ export function ImportPage() {
     hasPendingFx(newTransactions) ||
     blockingPendingFxEventRows.length > 0
   const hasUnresolvedDeposits = unresolvedDepositRows.length > 0
+  const uncategorisedRows = newTransactions.filter((row) =>
+    !row.category?.trim() && row.fx_rate_source !== 'pending',
+  ).length
+  const needsAttentionCount = (preview?.rows_invalid ?? 0)
+    + pendingFxTransactionRows.length + blockingPendingFxEventRows.length
+    + unresolvedDepositRows.length + uncategorisedRows
+  const canReview = rowsToImportCount > 0 && !hasBlockingPendingFxRows
+  const uncategorisedLabel = uncategorisedRows === 1
+    ? '1 new transaction is'
+    : `${uncategorisedRows} new transactions are`
   const canCommit = Boolean(
     file &&
     preview?.preview_id &&
@@ -194,20 +211,35 @@ export function ImportPage() {
     return () => window.clearTimeout(timeoutId)
   }, [])
 
+  function resetPreview() {
+    previewRequest.current += 1
+    setIsPreviewing(false)
+    setPreview(null)
+    setIsCommitConfirmed(false)
+    setReviewBatch(null)
+    setMessage(null)
+    setError(null)
+  }
+
   async function handlePreview() {
     if (!file) {
       setError('Choose a file first.')
       return
     }
 
-    setError(null)
-    setMessage(null)
-    setIsCommitConfirmed(false)
+    resetPreview()
+    const request = previewRequest.current
+    setIsPreviewing(true)
 
     try {
-      setPreview(await previewImport(source, file))
+      const result = await previewImport(source, file)
+      if (request === previewRequest.current) setPreview(result)
     } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to preview import')
+      if (request === previewRequest.current) {
+        setError(caughtError instanceof Error ? caughtError.message : 'Failed to preview import')
+      }
+    } finally {
+      if (request === previewRequest.current) setIsPreviewing(false)
     }
   }
 
@@ -246,7 +278,11 @@ export function ImportPage() {
     setIsCommitting(true)
 
     try {
-      await commitImport(source, file, preview.preview_id)
+      const result = await commitImport(source, file, preview.preview_id)
+      if (result.transactions_inserted > 0) {
+        const direction = newTransactions.some((row) => row.direction === 'out') ? 'out' : 'in'
+        setReviewBatch({ id: result.import_batch_id, direction })
+      }
       setMessage('Import committed.')
       setPreview(null)
       setIsCommitConfirmed(false)
@@ -255,7 +291,12 @@ export function ImportPage() {
       setBatchInvestmentEvents([])
       loadBatches()
     } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to commit import')
+      if (caughtError instanceof ApiError && [404, 409, 410].includes(caughtError.status ?? 0)) {
+        resetPreview()
+        setError(`${caughtError.message}. Preview the file again before committing.`)
+      } else {
+        setError(caughtError instanceof Error ? caughtError.message : 'Failed to commit import')
+      }
     } finally {
       setIsCommitting(false)
     }
@@ -311,6 +352,7 @@ export function ImportPage() {
 
     try {
       await deleteImportBatch(batch.id)
+      setReviewBatch((value) => value?.id === batch.id ? null : value)
       setMessage(`Import batch ${batch.id} rolled back.`)
 
       if (selectedBatch?.id === batch.id) {
@@ -347,12 +389,10 @@ export function ImportPage() {
             Source
             <select
               value={source}
+              disabled={isCommitting}
               onChange={(event) => {
                 setSource(event.target.value)
-                setPreview(null)
-                setIsCommitConfirmed(false)
-                setMessage(null)
-                setError(null)
+                resetPreview()
               }}
             >
               {SOURCES.map((item) => (
@@ -367,13 +407,11 @@ export function ImportPage() {
             File
             <input
               type="file"
+              disabled={isCommitting}
               accept={SOURCE_UPLOAD_HELP[source].accept}
               onChange={(event) => {
                 setFile(event.target.files?.[0] ?? null)
-                setPreview(null)
-                setIsCommitConfirmed(false)
-                setMessage(null)
-                setError(null)
+                resetPreview()
               }}
             />
           </label>
@@ -394,6 +432,7 @@ export function ImportPage() {
             variant="primary"
             iconLeft={FileSearch}
             onClick={handlePreview}
+            loading={isPreviewing}
             disabled={isCommitting}
           >
             Preview file
@@ -402,6 +441,13 @@ export function ImportPage() {
       </div>
 
       <StatusMessage error={error} message={message} />
+      {reviewBatch && (
+        <div className="action-group">
+          <Link className="ui-button ui-button-secondary ui-button-md" to={getImportBatchReviewPath(reviewBatch.id, reviewBatch.direction)}>
+            Review imported transactions
+          </Link>
+        </div>
+      )}
 
 
       {preview && (
@@ -417,16 +463,24 @@ export function ImportPage() {
 
           <div className="summary-grid import-summary-grid">
             <article className="summary-card">
+              <h2>New rows</h2>
+              <strong>{rowsToImportCount}</strong>
+            </article>
+            <article className="summary-card">
+              <h2>Duplicates skipped</h2>
+              <strong>{preview.rows_duplicates}</strong>
+            </article>
+            <article className="summary-card">
+              <h2>Needs attention</h2>
+              <strong>{needsAttentionCount}</strong>
+            </article>
+            <article className="summary-card">
               <h2>Total rows</h2>
               <strong>{preview.rows_total}</strong>
             </article>
             <article className="summary-card">
               <h2>Valid</h2>
               <strong>{preview.rows_valid}</strong>
-            </article>
-            <article className="summary-card import-summary-card-primary">
-              <h2>Rows to import</h2>
-              <strong>{rowsToImportCount}</strong>
             </article>
             <article className="summary-card">
               <h2>Transactions</h2>
@@ -437,24 +491,22 @@ export function ImportPage() {
               <strong>{newInvestmentEvents.length}</strong>
             </article>
             <article className="summary-card">
-              <h2>Duplicates</h2>
-              <strong>{preview.rows_duplicates}</strong>
-            </article>
-            <article className="summary-card">
               <h2>Invalid</h2>
               <strong>{preview.rows_invalid}</strong>
             </article>
           </div>
 
           <div className={`import-decision-card ${
-            canCommit ? 'import-decision-ready' : 'import-decision-blocked'
+            canReview ? 'import-decision-ready' : 'import-decision-blocked'
           }`}>
             <div>
-              <h3>{canCommit ? 'Ready to commit' : 'Review required'}</h3>
+              <h3>{canReview ? 'Ready to commit' : 'Review required'}</h3>
               <p>
-                {canCommit
-                  ? `${rowsToImportCount} new rows can be imported safely.`
-                  : 'Commit is disabled until the preview has new rows and no blocking FX issues.'}
+                {canReview
+                  ? 'Confirm your review below to import the new rows.'
+                  : hasBlockingPendingFxRows
+                    ? 'Resolve the blocking EUR conversions before importing.'
+                    : 'There are no new rows to import.'}
               </p>
             </div>
             <strong>{rowsToImportCount}</strong>
@@ -478,6 +530,12 @@ export function ImportPage() {
             <p className="status status-info">
               Trading 212 deposits remain explicitly unresolved until matched to their exact EUR bank transfers.
               Deposit rows: {unresolvedDepositRows.join(', ') || 'none'}.
+            </p>
+          )}
+
+          {uncategorisedRows > 0 && (
+            <p className="status status-info">
+              {uncategorisedLabel} missing a category. You can categorise them in Activity after import.
             </p>
           )}
 
@@ -641,6 +699,11 @@ export function ImportPage() {
                   </td>
                   <td>
                     <div className="action-group import-history-actions">
+                      {batch.rows_inserted > 0 && (
+                        <Link className="ui-button ui-button-secondary ui-button-sm" to={getImportBatchReviewPath(batch.id)}>
+                          Review in Activity
+                        </Link>
+                      )}
                       <Button
                         type="button"
                         size="sm"

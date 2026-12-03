@@ -10,6 +10,7 @@ import {
   listTransactions,
   updateTransaction,
 } from '../api/transactions'
+import { getImportBatch } from '../api/imports'
 import type { TransactionFilterState } from '../components/TransactionFilters'
 import type { TransactionFormState } from '../components/TransactionForm'
 import { listTransactionCategories } from '../api/transactionCategories'
@@ -18,6 +19,7 @@ import { useOwedSplitDialog } from '../hooks/useOwedSplitDialog'
 import { useCreateOwedAndRepayment } from '../hooks/useCreateOwedAndRepayment'
 import type {
   Direction,
+  ImportBatch,
   Transaction,
   TransactionCategory,
   TransactionDeletionPreview,
@@ -33,22 +35,46 @@ import {
   getMonthDateRange,
   getRemainingOwedAmount,
   getTransactionsForDisplay,
+  sortTransactionsForDisplay,
 } from '../utils/transactionPageHelpers'
-import { buildTransactionFilterUrl, getFiltersFromUrl } from '../utils/transactionFilterUrl'
+import { buildTransactionFilterUrl, getFiltersFromUrl, getImportBatchId } from '../utils/transactionFilterUrl'
+
+const BATCH_PAGE_SIZE = 100
 
 export function TransactionsPage() {
   const { monthKey } = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialSearchParamsRef = useRef(searchParams)
+  const currentSearchParams = useRef(searchParams)
+  const batchParam = searchParams.get('batch')
+  const isBatchReview = batchParam !== null
+  const batchId = getImportBatchId(batchParam)
+  const [batch, setBatch] = useState<ImportBatch | null>(null)
+  const [batchPage, setBatchPage] = useState(0)
+  const [hasNextBatchPage, setHasNextBatchPage] = useState(false)
+  const listRequest = useRef(0)
   const deletePreviewRequestIdRef = useRef(0)
-  const [direction, setDirection] = useState<Direction>(() =>
-    searchParams.get('direction') === 'in' ? 'in' : 'out',
-  )
+  const direction: Direction = searchParams.get('direction') === 'in' ? 'in' : 'out'
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const filterTimerRef = useRef<number | null>(null)
   useEffect(() => () => {
+    listRequest.current += 1
     if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
   }, [])
+
+  useEffect(() => {
+    currentSearchParams.current = searchParams
+  }, [searchParams])
+
+  useEffect(() => {
+    if (batchId === null) return
+    let active = true
+    getImportBatch(batchId).then((value) => {
+      if (active) setBatch(value)
+    }).catch(() => {
+      // The scoped transaction request reports unavailable batches.
+    })
+    return () => { active = false }
+  }, [batchId])
   const [filters, setFilters] = useState<TransactionFilterState>(() =>
     getFiltersFromUrl(searchParams),
   )
@@ -118,51 +144,65 @@ export function TransactionsPage() {
     reloadTransactions: () => loadTransactions(),
   })
 
-  function loadTransactions(activeFilters = filters) {
-    setError(null)
-    setIsTransactionsLoading(true)
-
-    const selectedMonth = activeFilters.month || monthKey
-    const monthDateRange = getMonthDateRange(selectedMonth)
-
-    listTransactions({
+  function getRequestFilters(activeFilters: TransactionFilterState) {
+    const monthDateRange = getMonthDateRange(
+      isBatchReview ? '' : activeFilters.month || monthKey,
+    )
+    return {
       direction,
+      ...(batchId !== null ? { import_batch_id: batchId } : {}),
       cashflow_type: activeFilters.cashflowType || undefined,
       search: activeFilters.search || undefined,
       category: activeFilters.category || undefined,
       source: activeFilters.source || undefined,
       date_from: activeFilters.dateFrom || monthDateRange.dateFrom || undefined,
       date_to: activeFilters.dateTo || monthDateRange.dateTo || undefined,
-      limit: 500,
+    }
+  }
+
+  function loadTransactions(activeFilters = filters, page = batchPage) {
+    const request = ++listRequest.current
+    setError(null)
+    if (isBatchReview) {
+      setTransactions([])
+      setHasNextBatchPage(false)
+      if (batchId === null) {
+        setError('This import batch link is invalid.')
+        setIsTransactionsLoading(false)
+        return
+      }
+    }
+    setIsTransactionsLoading(true)
+
+    listTransactions({
+      ...getRequestFilters(activeFilters),
+      ...(isBatchReview ? { limit: BATCH_PAGE_SIZE + 1, offset: page * BATCH_PAGE_SIZE } : { limit: 500 }),
     })
-      .then(setTransactions)
+      .then((rows) => {
+        if (request !== listRequest.current) return
+        setTransactions(isBatchReview ? rows.slice(0, BATCH_PAGE_SIZE) : rows)
+        setHasNextBatchPage(isBatchReview && rows.length > BATCH_PAGE_SIZE)
+      })
       .catch((caughtError: unknown) => {
-        setError(caughtError instanceof Error ? caughtError.message : 'Failed to load transactions')
+        if (request === listRequest.current) {
+          setError(caughtError instanceof Error ? caughtError.message : 'Failed to load transactions')
+        }
       })
       .finally(() => {
-        setIsTransactionsLoading(false)
+        if (request === listRequest.current) setIsTransactionsLoading(false)
       })
   }
 
   async function handleExportCsv() {
+    if (isBatchReview && batchId === null) return
     setError(null)
     setMessage(null)
 
-    const selectedMonth = filters.month || monthKey
-    const monthDateRange = getMonthDateRange(selectedMonth)
-
     try {
       const blob = await exportTransactionsCsv({
-        direction,
-        cashflow_type: filters.cashflowType || undefined,
-        search: filters.search || undefined,
-        category: filters.category || undefined,
-        source: filters.source || undefined,
-        date_from: filters.dateFrom || monthDateRange.dateFrom || undefined,
-        date_to: filters.dateTo || monthDateRange.dateTo || undefined,
+        ...getRequestFilters(filters),
         limit: 50000,
       })
-
       downloadBlob(blob, getExportFilename(direction))
       setMessage('CSV export downloaded.')
     } catch (caughtError: unknown) {
@@ -172,8 +212,7 @@ export function TransactionsPage() {
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      const initialFilters = getFiltersFromUrl(initialSearchParamsRef.current)
-      const monthDateRange = getMonthDateRange(monthKey)
+      const initialFilters = getFiltersFromUrl(currentSearchParams.current)
 
       setForm(getInitialFormState(direction, monthKey))
       setEditForm(getInitialFormState(direction, monthKey))
@@ -190,19 +229,8 @@ export function TransactionsPage() {
       setIsDeletePreviewLoading(false)
       resetCreateOwedAndRepaymentState()
 
-      listTransactions({
-        direction,
-        date_from: monthDateRange.dateFrom || undefined,
-        date_to: monthDateRange.dateTo || undefined,
-        limit: 500,
-      })
-        .then(setTransactions)
-        .catch((caughtError: unknown) => {
-          setError(caughtError instanceof Error ? caughtError.message : 'Failed to load transactions')
-        })
-        .finally(() => {
-          setIsTransactionsLoading(false)
-        })
+      setBatchPage(0)
+      loadTransactions(initialFilters, 0)
 
       listTransactionCategories({ active_only: true, limit: 500 })
         .then(setCategoryOptions)
@@ -211,7 +239,10 @@ export function TransactionsPage() {
         })
     }, 0)
 
-    return () => window.clearTimeout(timeoutId)
+    return () => {
+      window.clearTimeout(timeoutId)
+      listRequest.current += 1
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction, monthKey])
 
@@ -253,22 +284,27 @@ export function TransactionsPage() {
     if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
     const initialFilters = getInitialFilterState(direction)
     setFilters(initialFilters)
-    setSearchParams(direction === 'in' ? { direction: 'in' } : {}, { replace: true })
-    loadTransactions(initialFilters)
+    applyFilters(initialFilters)
   }
 
   function applyFilters(next: TransactionFilterState) {
     const nextParams = buildTransactionFilterUrl(next, direction)
+    if (batchParam !== null) nextParams.set('batch', batchParam)
     setSearchParams(nextParams, { replace: true })
-    loadTransactions(next)
+    setBatchPage(0)
+    loadTransactions(next, 0)
   }
 
   function changeDirection(nextDirection: Direction) {
-    setDirection(nextDirection)
-    const nextParams = new URLSearchParams(searchParams)
-    if (nextDirection === 'in') nextParams.set('direction', 'in')
-    else nextParams.delete('direction')
+    if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
+    const nextParams = buildTransactionFilterUrl(filters, nextDirection)
+    if (batchParam !== null) nextParams.set('batch', batchParam)
     setSearchParams(nextParams, { replace: true })
+  }
+
+  function changeBatchPage(page: number) {
+    setBatchPage(page)
+    loadTransactions(filters, page)
   }
 
   function updateEditForm(field: keyof TransactionFormState, value: string) {
@@ -518,12 +554,13 @@ export function TransactionsPage() {
   }
 
   const selectedMonth = filters.month || monthKey
-  const displayTransactions = getTransactionsForDisplay(
-    transactions, selectedMonth, filters.showFullyOwed,
-  )
+  const displayTransactions = isBatchReview
+    ? sortTransactionsForDisplay(transactions)
+    : getTransactionsForDisplay(transactions, selectedMonth, filters.showFullyOwed)
 
   const viewProps = {
     direction, error, message, dataWarning, isTransactionsLoading,
+    isBatchReview, batch, batchPage, hasNextBatchPage, onBatchPageChange: changeBatchPage,
     filters, categoryOptions, form, editForm,
     transactions: displayTransactions,
     editingTransaction, deleteDraftTransaction, deletePreview,

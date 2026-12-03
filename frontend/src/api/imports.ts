@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPostForm } from './client'
 import type {
   ImportBatch,
+  ImportCommitResponse,
   ImportPreviewResponse,
   InvestmentEvent,
   LegacyExcelWealthCommitResponse,
@@ -30,7 +31,7 @@ export function commitImport(
   const formData = buildImportForm(source, file)
   formData.append('preview_id', previewId)
 
-  return apiPostForm<unknown>(
+  return apiPostForm<ImportCommitResponse>(
     '/api/import/commit',
     formData,
   )
@@ -38,6 +39,10 @@ export function commitImport(
 
 export function listImportBatches() {
   return apiGet<ImportBatch[]>('/api/import/batches')
+}
+
+export function getImportBatch(batchId: number) {
+  return apiGet<ImportBatch>(`/api/import/batches/${batchId}`)
 }
 
 export function listImportBatchTransactions(batchId: number) {

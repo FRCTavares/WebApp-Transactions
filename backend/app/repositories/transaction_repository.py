@@ -52,12 +52,16 @@ class TransactionRepository:
         uncategorised_only: bool = False,
         *,
         user_id: str,
+        import_batch_id: int | None = None,
     ) -> list[Transaction]:
         statement = (
             select(Transaction)
             .where(Transaction.user_id == user_id)
             .order_by(Transaction.date.desc(), Transaction.id.desc())
         )
+
+        if import_batch_id is not None:
+            statement = statement.where(Transaction.import_batch_id == import_batch_id)
 
         if direction is not None:
             statement = statement.where(Transaction.direction == direction)

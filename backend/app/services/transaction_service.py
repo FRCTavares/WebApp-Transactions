@@ -7,6 +7,7 @@ from app.auth.current_user import CurrentUser
 from app.models.owed_item import OwedItem
 from app.models.owed_payment import OwedPayment
 from app.models.transaction import Transaction
+from app.repositories.import_batch_repository import ImportBatchRepository
 from app.repositories.transaction_category_repository import (
     TransactionCategoryRepository,
 )
@@ -56,8 +57,17 @@ class TransactionService:
         offset: int = 0,
         *,
         current_user: CurrentUser,
+        import_batch_id: int | None = None,
     ) -> list[TransactionRead]:
+        if import_batch_id is not None and ImportBatchRepository(self.repository.db).get_by_id(
+            import_batch_id, user_id=current_user.id,
+        ) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Import batch not found",
+            )
+
         transactions = self.repository.list(
+            import_batch_id=import_batch_id,
             direction=direction,
             category=category,
             source=source,
