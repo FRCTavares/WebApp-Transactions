@@ -1,6 +1,5 @@
-import { Receipt } from 'lucide-react'
 import { Link } from 'react-router'
-import { EmptyState } from '../ui'
+import { Card } from '../ui'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   getCategoryLabel,
@@ -16,7 +15,7 @@ type RecentTransactionsListProps = {
 
 export function RecentTransactionsList({ transactions, error }: RecentTransactionsListProps) {
   return (
-    <section className="dashboard-recent-panel" aria-labelledby="dashboard-recent-heading">
+    <Card as="section" padding="md" className="dashboard-recent-panel" aria-labelledby="dashboard-recent-heading">
       <div className="dashboard-panel-header">
         <h2 id="dashboard-recent-heading">Recently recorded</h2>
         <Link className="dashboard-text-action" to="/transactions" aria-label="View all transactions">
@@ -26,12 +25,7 @@ export function RecentTransactionsList({ transactions, error }: RecentTransactio
       {error ? (
         <p className="dashboard-muted" role="status">Recent spending couldn’t be loaded.</p>
       ) : transactions.length === 0 ? (
-        <EmptyState
-          size="sm"
-          icon={Receipt}
-          title="No recent spending found for this month."
-          description="Spending you record this month will appear here."
-        />
+        <p className="dashboard-muted dashboard-empty-recent">No recent spending found for this month.</p>
       ) : (
         <div className="dashboard-recent-list">
           {transactions.map((transaction) => {
@@ -52,6 +46,6 @@ export function RecentTransactionsList({ transactions, error }: RecentTransactio
           })}
         </div>
       )}
-    </section>
+    </Card>
   )
 }

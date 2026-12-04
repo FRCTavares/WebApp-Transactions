@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChartPie, CircleAlert } from 'lucide-react'
-import { EmptyState } from '../ui'
+import { Card, EmptyState } from '../ui'
 import { formatMoney } from '../../utils/format'
 
 type SpendingCategory = {
@@ -44,7 +44,7 @@ export function SpendingBreakdown({
   }
 
   return (
-    <section className="dashboard-spending-panel" aria-labelledby="dashboard-spending-heading">
+    <Card as="section" padding="md" className="dashboard-spending-panel" aria-labelledby="dashboard-spending-heading">
       <div className="dashboard-panel-header">
         <h2 id="dashboard-spending-heading">Spending breakdown</h2>
         {total > 0 && <strong className="dashboard-spending-total">{formatMoney(total.toFixed(2))}</strong>}
@@ -82,6 +82,6 @@ export function SpendingBreakdown({
           )}
         </>
       )}
-    </section>
+    </Card>
   )
 }

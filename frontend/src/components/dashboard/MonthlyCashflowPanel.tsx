@@ -3,7 +3,7 @@ import {
   type FormEvent,
 } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { Button } from '../ui'
+import { Button, Card } from '../ui'
 import { formatMoney } from '../../utils/format'
 import type { InvestmentMonthlyChange, MonthlySummary } from '../../types/api'
 import '../../styles/monthly-cashflow.css'
@@ -143,7 +143,7 @@ export function MonthlyCashflowPanel({
   }
 
   return (
-    <section className={`cashflow-panel${isDeficit ? ' is-deficit' : ''}`} aria-labelledby="dashboard-cashflow-heading">
+    <Card as="section" padding="md" className={`cashflow-panel${isDeficit ? ' is-deficit' : ''}`} aria-labelledby="dashboard-cashflow-heading">
       <div className="cashflow-headline">
         <h2 id="dashboard-cashflow-heading">Left this month</h2>
         <strong>{availableNet === null ? '—' : formatMoney(availableNet.toFixed(2))}</strong>
@@ -278,6 +278,6 @@ export function MonthlyCashflowPanel({
           </div>
         </div>
       </details>
-    </section>
+    </Card>
   )
 }

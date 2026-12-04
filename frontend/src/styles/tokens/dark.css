@@ -51,6 +51,7 @@
   --color-accent-hover: var(--blue-300);
   --color-accent-active: var(--blue-200);
   --color-accent-subtle: rgb(37 99 235 / 0.18);
+  --color-accent-subtle-hover: var(--color-surface-hover);
   --color-accent-border: rgb(96 165 250 / 0.32);
   --color-accent-text: var(--blue-300);
 

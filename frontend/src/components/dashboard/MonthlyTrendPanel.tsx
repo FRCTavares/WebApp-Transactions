@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getMonthlySummary } from '../../api/summary'
 import { usePeriod } from '../../hooks/usePeriod'
 import { formatMoney, formatMoneyCompact, formatMonthLabel } from '../../utils/format'
+import { Card } from '../ui'
 import '../../styles/monthly-trend.css'
 
 type TrendMonth = {
@@ -63,7 +64,7 @@ export function MonthlyTrendPanel({
   const belowHeight = min < 0 ? `calc(1.5rem + ${plotHeight(min)})` : undefined
 
   return (
-    <section className="monthly-trend" aria-labelledby="dashboard-trend-heading">
+    <Card as="section" padding="md" className="monthly-trend" aria-labelledby="dashboard-trend-heading">
       <div className="dashboard-panel-header">
         <h2 id="dashboard-trend-heading">Left each month</h2>
         {history && (
@@ -116,6 +117,6 @@ export function MonthlyTrendPanel({
           )}
         </>
       )}
-    </section>
+    </Card>
   )
 }
