@@ -38,6 +38,8 @@ import type { BadgeTone } from '../components/ui'
 import { formatSource, toSentenceCase } from '../utils/badgeLabels'
 import {
   Building2,
+  Check,
+  FileUp,
   Eye,
   FileSearch,
   History,
@@ -50,6 +52,7 @@ import {
 import type { IconComponent } from '../components/ui'
 
 const SOURCES = ['revolut', 'activobank', 'trading212']
+const IMPORT_STEPS = ['file', 'review', 'confirm', 'done'] as const
 const HIDDEN_BATCH_SOURCES = ['legacy_excel', 'legacy_excel_wealth']
 
 const SOURCE_UPLOAD_HELP: Record<string, { accept: string; description: string }> = {
@@ -412,40 +415,66 @@ export function ImportPage() {
     <section className="import-page">
       <PageHeader title="Import" />
       <nav className="import-view-tabs" aria-label="Import sections">
-        <Button variant={view === 'import' ? 'primary' : 'secondary'} aria-pressed={view === 'import'} onClick={() => setView('import')}>New import</Button>
-        <Button variant={view === 'history' ? 'primary' : 'secondary'} aria-pressed={view === 'history'} iconLeft={History} onClick={() => setView('history')}>History</Button>
+        <Link to="/import" aria-current={view === 'import' ? 'page' : undefined}>New import</Link>
+        <Link to="/import?view=history" aria-current={view === 'history' ? 'page' : undefined}>
+          <Icon icon={History} aria-hidden="true" /> History
+        </Link>
       </nav>
       <StatusMessage error={error} message={message} />
 
-      {view === 'import' && <>
+      {view === 'import' && <div className="import-workflow">
         <ol className="import-steps" aria-label="Import progress">
-          {(['file', 'review', 'confirm', 'done'] as const).map((value) =>
-            <li key={value} aria-current={step === value ? 'step' : undefined}>{toSentenceCase(value)}</li>,
-          )}
+          {IMPORT_STEPS.map((value, index) => {
+            const completed = index < IMPORT_STEPS.indexOf(step)
+            return (
+              <li key={value} aria-current={step === value ? 'step' : undefined} data-completed={completed || undefined}>
+                <span className="import-step-number" aria-hidden="true">
+                  {completed ? <Icon icon={Check} size={14} /> : index + 1}
+                </span>
+                {toSentenceCase(value)}
+              </li>
+            )
+          })}
         </ol>
         {step === 'file' && <section className="panel-card import-upload-panel">
-          <h2>Choose a file</h2>
-          <div className="form-row">
-            <label>Source
-              <select value={source} onChange={(event) => {
-                setSource(event.target.value)
-                setFile(null)
-                resetPreview()
-              }}>
-                {SOURCES.map((item) => <option key={item} value={item}>{formatSource(item)}</option>)}
-              </select>
-            </label>
-            <label>File
-              <input key={source} type="file" accept={SOURCE_UPLOAD_HELP[source].accept} onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null)
-                resetPreview()
-              }} />
-            </label>
-          </div>
-          {file && <p className="file-help">{file.name}</p>}
-          <p className="muted small">{SOURCE_UPLOAD_HELP[source].description}</p>
-          <div className="action-group">
-            <Button variant="primary" iconLeft={FileSearch} onClick={handlePreview} loading={isPreviewing}>Preview file</Button>
+          <fieldset className="import-source-fieldset">
+            <legend>Choose a source</legend>
+            <div className="import-source-options">
+              {SOURCES.map((item) => (
+                <label key={item} className="import-source-option">
+                  <input type="radio" name="import-source" value={item} checked={source === item} onChange={() => {
+                    setSource(item)
+                    setFile(null)
+                    resetPreview()
+                  }} />
+                  <Icon icon={SOURCE_ICON[item]} size={20} aria-hidden="true" />
+                  <span className="import-source-label">
+                    <strong>{formatSource(item)}</strong>
+                    <small>{SOURCE_UPLOAD_HELP[item].description.split(' · ')[0]}</small>
+                  </span>
+                  {source === item && <Icon icon={Check} aria-hidden="true" className="import-source-check" />}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <label className="import-file-picker" data-has-file={Boolean(file)}>
+            <input key={source} type="file" aria-label="File" accept={SOURCE_UPLOAD_HELP[source].accept} onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null)
+              resetPreview()
+            }} />
+            <span className="import-file-icon"><Icon icon={file ? Check : FileUp} size={24} aria-hidden="true" /></span>
+            <span className="import-file-copy">
+              <strong>{file ? file.name : 'Choose a file'}</strong>
+              <small>{file ? 'Ready to preview' : SOURCE_UPLOAD_HELP[source].description}</small>
+            </span>
+            {file && <span className="import-file-change">Change file</span>}
+          </label>
+
+          <div className="action-group import-step-actions">
+            <Button variant="accent" size="lg" iconLeft={FileSearch} onClick={handlePreview} loading={isPreviewing} disabled={!file}>
+              Preview file
+            </Button>
           </div>
         </section>}
 
@@ -470,8 +499,8 @@ export function ImportPage() {
           <ImportTransactionReview rows={newTransactions} edits={edits} categories={categories}
             onSave={(edit) => setEdits((rows) => ({ ...rows, [edit.row_number]: edit }))} />
           <PreviewInvestmentEventsTable title="Investment events" events={newInvestmentEvents} />
-          <div className="action-group">
-            <Button onClick={() => {
+          <div className="action-group import-step-actions">
+            <Button variant="ghost" size="lg" onClick={() => {
               if (draftEdits.length && !window.confirm('Discard your changes and choose another file?')) return
               setFile(null)
               resetPreview()
@@ -479,7 +508,7 @@ export function ImportPage() {
             {error && <Button onClick={() => {
               if (!draftEdits.length || window.confirm('Refresh the preview and discard your changes?')) void handlePreview()
             }}>Refresh preview</Button>}
-            <Button variant="primary" disabled={!canReview} onClick={() => {
+            <Button variant="accent" size="lg" disabled={!canReview} onClick={() => {
               setIsCommitConfirmed(false)
               setStep('confirm')
             }}>Continue</Button>
@@ -501,9 +530,9 @@ export function ImportPage() {
               onChange={(event) => setIsCommitConfirmed(event.target.checked)} />
             Confirm reviewed rows
           </label>
-          <div className="action-group">
-            <Button onClick={() => setStep('review')} disabled={isCommitting}>Back</Button>
-            <Button variant="primary" iconLeft={Upload} loading={isCommitting} onClick={handleCommit} disabled={!canCommit}>
+          <div className="action-group import-step-actions">
+            <Button variant="ghost" size="lg" onClick={() => setStep('review')} disabled={isCommitting}>Back</Button>
+            <Button variant="accent" size="lg" iconLeft={Upload} loading={isCommitting} onClick={handleCommit} disabled={!canCommit}>
               Import {rowsToImportCount} {rowsToImportCount === 1 ? 'row' : 'rows'}
             </Button>
           </div>
@@ -516,12 +545,12 @@ export function ImportPage() {
             {reviewBatch && <Link className="ui-button ui-button-secondary ui-button-md" to={getImportBatchReviewPath(reviewBatch.id, reviewBatch.direction)}>
               Review in Activity
             </Link>}
-            {hasInvestments && <Link className="ui-button ui-button-primary ui-button-md" to="/investments">Open Investments</Link>}
+            {hasInvestments && <Link className="ui-button ui-button-accent ui-button-md" to="/investments">Open Investments</Link>}
             <Button onClick={() => setView('history')}>Open history</Button>
             <Button onClick={() => { setFile(null); resetPreview() }}>Import another file</Button>
           </div>
         </section>}
-      </>}
+      </div>}
 
       {view === 'history' && <section className="panel-card import-history-panel">
         <div className="section-header import-history-header">
