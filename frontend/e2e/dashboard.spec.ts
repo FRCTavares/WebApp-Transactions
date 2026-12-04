@@ -5,7 +5,7 @@ test('authenticated user lands on the dashboard', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
-  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Left this month' })).toBeVisible()
 })
 
 test('trip savings exposes the selected-month allocation controls', async ({ page }) => {
@@ -13,7 +13,7 @@ test('trip savings exposes the selected-month allocation controls', async ({ pag
 
   await expect(page.getByText('Trip savings', { exact: true })).toBeVisible()
 
-  const editButton = page.getByRole('button', { name: 'Edit month' })
+  const editButton = page.getByRole('button', { name: 'Edit trip savings' })
   await expect(editButton).toBeVisible()
   await editButton.click()
 
@@ -54,5 +54,36 @@ test('mobile bottom navigation reaches the main screens', async ({ page, isMobil
   await expect(page).toHaveURL(/\/transactions$/)
 
   await bottomNav.getByRole('button', { name: 'Owed' }).click()
+  await expect(page).toHaveURL(/\/owed$/)
+})
+
+test('dashboard follow-ups open the monthly review and Owed pages', async ({ page, isMobile }) => {
+  const name = `Uncategorised dashboard expense ${test.info().project.name}`
+  await page.goto('/transactions')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByLabel('Amount').fill('12.50')
+  await page.getByLabel('Description').fill(name)
+  await page.getByRole('button', { name: /^Save Money Out$/ }).click()
+  await expect(page.getByText('Transaction created.')).toBeVisible()
+
+  await page.goto('/dashboard')
+  await page.getByRole('link', { name: /Categorise \d+ transactions?/ }).click()
+  await expect(page.getByRole('heading', { name: 'Categorise transactions' })).toBeVisible()
+  await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByText(/E2E seed groceries/)).toHaveCount(0)
+
+  const editButton = isMobile
+    ? page.locator('.transaction-mobile-card').filter({ hasText: name }).getByRole('button', { name: 'Edit', exact: true })
+    : page.getByRole('button', { name: `Edit ${name}`, exact: true })
+  await editButton.click()
+  const edit = page.getByRole('dialog', { name: `Edit transaction ${name}` })
+  await edit.getByPlaceholder('Category').fill('E2E Seed Groceries')
+  await edit.getByRole('option', { name: /^E2E Seed Groceries \d+$/ }).click()
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Transaction updated.')).toBeVisible()
+  await expect(page.getByText(name)).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Back to dashboard' }).click()
+  await page.getByRole('link', { name: /owed to you/i }).click()
   await expect(page).toHaveURL(/\/owed$/)
 })

@@ -1,22 +1,26 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getInvestmentMonthlyChange } from '../api/investmentEvents'
 import { listTransactions } from '../api/transactions'
 import {
   getCategorySummary,
+  getDashboardFollowups,
   getMonthlySummary,
   updateTripSavingsAllocation,
 } from '../api/summary'
 import type {
   CategorySummaryItem,
   CategorySummaryResponse,
+  DashboardFollowups as FollowupTotals,
   InvestmentMonthlyChange,
   MonthlySummary,
   Transaction,
 } from '../types/api'
 import { formatMonthLabel } from '../utils/format'
 import { isFullyOwedTransaction } from '../utils/dashboardTransactions'
+import { getMonthDateRange } from '../utils/transactionPageHelpers'
 import { StatusMessage } from '../components/StatusMessage'
-import { ExpenseCategoryDonutChart } from '../components/dashboard/ExpenseCategoryDonutChart'
+import { SpendingBreakdown } from '../components/dashboard/SpendingBreakdown'
+import { DashboardFollowups } from '../components/dashboard/DashboardFollowups'
 import { MonthlyCashflowPanel } from '../components/dashboard/MonthlyCashflowPanel'
 import { RecentTransactionsList } from '../components/dashboard/RecentTransactionsList'
 import { CategoryDetailPanel } from '../components/dashboard/CategoryDetailPanel'
@@ -34,17 +38,6 @@ type CategoryRollup = {
 
 function toNumber(value: string) {
   return Number(value)
-}
-
-function getDateRange(year: number, month: number) {
-  const paddedMonth = String(month).padStart(2, '0')
-  const lastDay = new Date(year, month, 0).getDate()
-  const paddedLastDay = String(lastDay).padStart(2, '0')
-
-  return {
-    startDate: `${year}-${paddedMonth}-01`,
-    endDate: `${year}-${paddedMonth}-${paddedLastDay}`,
-  }
 }
 
 function buildCategoryRollups(items: CategorySummaryItem[]): CategoryRollup[] {
@@ -72,13 +65,24 @@ function buildCategoryRollups(items: CategorySummaryItem[]): CategoryRollup[] {
   })
 }
 
-type DashboardPageProps = {
-  greeting: string
-  displayName: string
+const stackedDashboard = '(max-width: 1000px)'
+
+function subscribeToLayout(callback: () => void) {
+  const media = window.matchMedia?.(stackedDashboard)
+  media?.addEventListener('change', callback)
+  return () => media?.removeEventListener('change', callback)
 }
 
-export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
+function isStackedDashboard() {
+  return window.matchMedia?.(stackedDashboard)?.matches ?? false
+}
+
+export function DashboardPage() {
   const { year, month } = usePeriod()
+  const stacked = useSyncExternalStore(subscribeToLayout, isStackedDashboard)
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`
+  const periodRequest = useRef(0)
+  const categoryRequest = useRef(0)
   const { accessToken, isAuthEnabled, isLoading: isAuthLoading } = useAuth()
   const [summary, setSummary] = useState<MonthlySummary | null>(null)
   const [investmentMonthlyChange, setInvestmentMonthlyChange] =
@@ -86,6 +90,8 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
   const [categories, setCategories] = useState<CategorySummaryResponse | null>(null)
   const [categoryError, setCategoryError] = useState<string | null>(null)
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([])
+  const [recentError, setRecentError] = useState<string | null>(null)
+  const [followups, setFollowups] = useState<FollowupTotals | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [categoryTransactions, setCategoryTransactions] = useState<Transaction[]>([])
   const [categoryDetailsLoading, setCategoryDetailsLoading] = useState(false)
@@ -103,8 +109,9 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
       return
     }
 
+    const request = ++periodRequest.current
     const timeoutId = window.setTimeout(() => {
-      const { startDate, endDate } = getDateRange(year, month)
+      const { dateFrom, dateTo } = getMonthDateRange(monthKey)
 
       setError(null)
       setDataWarning(null)
@@ -115,6 +122,9 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
       setCategories(null)
       setCategoryError(null)
       setRecentTransactions([])
+      setRecentError(null)
+      setFollowups(null)
+      setCategoryDetailsLoading(false)
       setIsDashboardLoading(true)
 
       void Promise.allSettled([
@@ -123,16 +133,19 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
         getCategorySummary('out', year, month),
         listTransactions({
           direction: 'out',
-          date_from: startDate,
-          date_to: endDate,
+          date_from: dateFrom,
+          date_to: dateTo,
           limit: 500,
         }),
+        getDashboardFollowups(year, month),
       ]).then(([
         summaryResult,
         investmentMonthlyChangeResult,
         categoryResult,
         recentTransactionsResult,
+        followupsResult,
       ]) => {
+        if (request !== periodRequest.current) return
         const requiredErrors: string[] = []
 
         if (summaryResult.status === 'fulfilled') {
@@ -170,15 +183,13 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
           setRecentTransactions(
             recentTransactionsResult.value
               .filter((transaction) => !isFullyOwedTransaction(transaction))
-              .slice(0, 6),
+              .slice(0, 3),
           )
         } else {
-          requiredErrors.push(
-            recentTransactionsResult.reason instanceof Error
-              ? recentTransactionsResult.reason.message
-              : 'Failed to load recent transactions',
-          )
+          setRecentError('Recent spending couldn’t be loaded.')
         }
+
+        if (followupsResult.status === 'fulfilled') setFollowups(followupsResult.value)
 
         if (requiredErrors.length > 0) {
           setError(requiredErrors.join(' '))
@@ -188,34 +199,42 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
       })
     }, 0)
 
-    return () => window.clearTimeout(timeoutId)
-  }, [accessToken, isAuthEnabled, isAuthLoading, year, month])
+    return () => {
+      window.clearTimeout(timeoutId)
+      periodRequest.current += 1
+      categoryRequest.current += 1
+    }
+  }, [accessToken, isAuthEnabled, isAuthLoading, year, month, monthKey])
 
   function handleCategoryClick(category: string) {
+    const request = ++categoryRequest.current
     if (selectedCategory === category) {
       setSelectedCategory(null)
       setCategoryTransactions([])
+      setCategoryDetailsLoading(false)
       return
     }
 
-    const { startDate, endDate } = getDateRange(year, month)
+    const { dateFrom, dateTo } = getMonthDateRange(monthKey)
 
     setSelectedCategory(category)
+    setCategoryTransactions([])
     setCategoryDetailsLoading(true)
     setError(null)
 
     listTransactions({
       direction: 'out',
       cashflow_type: 'expense',
-      category,
-      date_from: startDate,
-      date_to: endDate,
+      ...(category === 'Uncategorised' ? { uncategorised_only: true } : { category }),
+      date_from: dateFrom,
+      date_to: dateTo,
       limit: 500,
     })
       .then((transactions: Transaction[]) => {
-        setCategoryTransactions(transactions)
+        if (request === categoryRequest.current) setCategoryTransactions(transactions)
       })
       .catch((caughtError: unknown) => {
+        if (request !== categoryRequest.current) return
         setError(
           caughtError instanceof Error
             ? caughtError.message
@@ -223,31 +242,37 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
         )
       })
       .finally(() => {
-        setCategoryDetailsLoading(false)
+        if (request === categoryRequest.current) setCategoryDetailsLoading(false)
       })
   }
 
   async function handleSaveTripSavings(amountEur: string | null) {
+    const request = periodRequest.current
     await updateTripSavingsAllocation(year, month, amountEur)
     const refreshedSummary = await getMonthlySummary(year, month)
-    setSummary(refreshedSummary)
+    if (request === periodRequest.current) setSummary(refreshedSummary)
   }
 
-  const monthLabel = formatMonthLabel(
-    `${year}-${String(month).padStart(2, '0')}`,
-    'long',
+  const monthLabel = formatMonthLabel(monthKey, 'long')
+
+  const detail = selectedCategory && (
+    <CategoryDetailPanel
+      key="category-detail"
+      category={selectedCategory}
+      transactions={categoryTransactions}
+      isLoading={categoryDetailsLoading}
+      onClose={() => handleCategoryClick(selectedCategory)}
+    />
+  )
+  const recent = <RecentTransactionsList key="recent" transactions={recentTransactions} error={recentError} />
+  const trend = summary && (
+    <MonthlyTrendPanel key={`trend-${monthKey}`} year={year} month={month} available={summary.available_net} />
   )
 
   return (
     <section className="app-page dashboard-page">
       <PageHeader
-        eyebrow={`${greeting}, ${displayName}`}
         title="Dashboard"
-        meta={
-          <p className="muted small" role="status">
-            {monthLabel}
-          </p>
-        }
         actions={<GlobalPeriodSelector />}
       />
 
@@ -286,46 +311,29 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
         </>
       )}
 
-      {summary && (
-        <>
-          <MonthlyCashflowPanel
-            key={summary.month}
-            summary={summary}
-            monthLabel={monthLabel}
-            investmentChange={investmentMonthlyChange}
-            onSaveTripSavings={handleSaveTripSavings}
-          />
-
-          <div className="dashboard-main-grid">
-            <Card as="section" padding="md" className="dashboard-spending-panel">
-              <ExpenseCategoryDonutChart
-                items={sortedCategoryRollups}
-                title="Spending breakdown"
-                description="Personal spending by category."
-                emptyMessage="No personal spending found for this month."
-                error={categoryError}
-                isLoading={isDashboardLoading && categories === null}
-                onSelectCategory={handleCategoryClick}
-              />
-            </Card>
-
-            <RecentTransactionsList
-              transactions={recentTransactions}
+      {summary?.month === monthKey && (
+        <div className="dashboard-layout">
+          <div className="dashboard-top">
+            <MonthlyCashflowPanel
+              key={monthKey}
+              summary={summary}
               monthLabel={monthLabel}
+              investmentChange={investmentMonthlyChange}
+              onSaveTripSavings={handleSaveTripSavings}
             />
+            <DashboardFollowups totals={followups} />
           </div>
 
-          <MonthlyTrendPanel year={year} month={month} />
+          <SpendingBreakdown
+            key={`spending-${monthKey}`}
+            items={sortedCategoryRollups}
+            error={categoryError}
+            selectedCategory={selectedCategory}
+            onSelectCategory={handleCategoryClick}
+          />
 
-          {selectedCategory && (
-            <CategoryDetailPanel
-              category={selectedCategory}
-              transactions={categoryTransactions}
-              isLoading={categoryDetailsLoading}
-              onClose={() => handleCategoryClick(selectedCategory)}
-            />
-          )}
-        </>
+          {stacked ? [detail, recent, trend] : [trend, detail, recent]}
+        </div>
       )}
     </section>
   )

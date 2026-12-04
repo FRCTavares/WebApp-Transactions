@@ -1,6 +1,7 @@
 import { apiGet, apiPutJson, buildQuery } from './client'
 import type {
   CategorySummaryResponse,
+  DashboardFollowups,
   Direction,
   MonthlySummary,
   TripSavingsAllocation,
@@ -8,6 +9,10 @@ import type {
 
 export function getMonthlySummary(year?: number, month?: number) {
   return apiGet<MonthlySummary>('/api/summary' + buildQuery({ year, month }))
+}
+
+export function getDashboardFollowups(year: number, month: number) {
+  return apiGet<DashboardFollowups>('/api/summary/followups' + buildQuery({ year, month }))
 }
 
 export function getCategorySummary(

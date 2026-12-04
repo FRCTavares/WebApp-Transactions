@@ -10,6 +10,9 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Redesign Dashboard with monthly cash flow, actionable follow-ups, spending shares, three recently recorded expenses, and a six-month cash-flow balance trend.
+- Review uncategorised transactions for the selected month directly from Dashboard.
+
 - Keep repeated bank transactions from the same statement and deduplicate them by occurrence on re-import.
 - Keep transaction edits when refreshing an expired preview and flag edits that cannot be carried forward.
 - Flag unreadable PDF pages and transaction rows with unrecognised columns.

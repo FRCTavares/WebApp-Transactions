@@ -1,90 +1,121 @@
 import { useEffect, useState } from 'react'
 import { getMonthlySummary } from '../../api/summary'
 import { usePeriod } from '../../hooks/usePeriod'
-import { formatMoney, formatMonthLabel } from '../../utils/format'
-import { Card } from '../ui'
+import { formatMoney, formatMoneyCompact, formatMonthLabel } from '../../utils/format'
 import '../../styles/monthly-trend.css'
 
-const MONTHS = 6
-
-/** "€1.9K": the six columns are narrow on a phone, where full amounts run into each other. */
-function formatCompact(value: number) {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: value >= 1000 ? 1 : 0 }).format(value)
+type TrendMonth = {
+  year: number
+  month: number
+  key: string
+  available: number | null
 }
 
-type TrendMonth = { year: number; month: number; key: string; moneyIn: number; spent: number }
-
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short' })
 function monthsEndingAt(year: number, month: number) {
-  return Array.from({ length: MONTHS }, (_, index) => {
-    const date = new Date(year, month - 1 - (MONTHS - 1 - index), 1)
+  return Array.from({ length: 5 }, (_, index) => {
+    const date = new Date(year, month - 1 - (5 - index), 1)
     const y = date.getFullYear()
     const m = date.getMonth() + 1
     return { year: y, month: m, key: `${y}-${String(m).padStart(2, '0')}` }
   })
 }
 
-/** Money in against personal spending for the six months ending at the chosen one; a column selects that month. */
-export function MonthlyTrendPanel({ year, month }: { year: number; month: number }) {
+export function MonthlyTrendPanel({
+  year, month, available,
+}: {
+  year: number
+  month: number
+  available: string | null
+}) {
   const { setPeriod } = usePeriod()
-  const [months, setMonths] = useState<TrendMonth[] | null>(null)
+  const [history, setHistory] = useState<TrendMonth[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void Promise.all(
       monthsEndingAt(year, month).map(async (entry) => {
+        if (entry.year < 2000) return { ...entry, available: null }
         try {
           const summary = await getMonthlySummary(entry.year, entry.month)
-          return { ...entry, moneyIn: Number(summary.money_in), spent: Number(summary.personal_money_out) }
+          return { ...entry, available: summary.available_net === null ? null : Number(summary.available_net) }
         } catch {
-          return { ...entry, moneyIn: 0, spent: 0 }
+          return { ...entry, available: null }
         }
       }),
     ).then((loaded) => {
-      if (!cancelled) setMonths(loaded)
+      if (!cancelled) setHistory(loaded)
     })
-    return () => {
-      cancelled = true
-    }
+    return () => { cancelled = true }
   }, [year, month])
 
-  if (!months || months.every((entry) => entry.moneyIn === 0 && entry.spent === 0)) return null
-  // One unusual month (a big purchase) would flatten the rest, so bars are scaled to about twice a typical month and
-  // anything above is cut off with a break mark; the exact spending is printed under every column.
-  const peaks = months.map((entry) => Math.max(entry.moneyIn, entry.spent)).sort((a, b) => a - b)
-  const median = ((peaks[Math.floor((peaks.length - 1) / 2)] ?? 0) + (peaks[Math.ceil((peaks.length - 1) / 2)] ?? 0)) / 2
-  const cap = Math.max(median * 2, 1)
-  const scale = Math.min(Math.max(...peaks, 1), cap)
-  const heightOf = (value: number) => `${Math.min(value / scale, 1) * 100}%`
-  const isCut = (value: number) => value > scale
+  const selectedKey = `${year}-${String(month).padStart(2, '0')}`
+  const months = history && [
+    ...history,
+    { year, month, key: selectedKey, available: available === null ? null : Number(available) },
+  ]
+  const amounts = months?.map((entry) => entry.available ?? 0) ?? []
+  const max = Math.max(0, ...amounts)
+  const min = Math.min(0, ...amounts)
+  const scale = Math.max(max, -min, 1)
+  const plotHeight = (value: number) => `${Math.abs(value) / scale * 5.75}rem`
+  const aboveHeight = `calc(1.5rem + ${plotHeight(max)})`
+  const belowHeight = min < 0 ? `calc(1.5rem + ${plotHeight(min)})` : undefined
 
   return (
-    <Card as="section" padding="md" className="monthly-trend" aria-label="Last six months">
-      <div className="monthly-trend-header">
-        <h2>Last 6 months</h2>
-        <span className="monthly-trend-legend">
-          <i className="monthly-trend-dot is-in" /> In
-          <i className="monthly-trend-dot is-out" /> Spent
-        </span>
+    <section className="monthly-trend" aria-labelledby="dashboard-trend-heading">
+      <div className="dashboard-panel-header">
+        <h2 id="dashboard-trend-heading">Left each month</h2>
+        {history && (
+          <span className="dashboard-muted">{formatMonthLabel(history[0].key)} – {formatMonthLabel(selectedKey)}</span>
+        )}
       </div>
-      <div className="monthly-trend-columns">
-        {months.map((entry) => (
-          <button
-            key={entry.key}
-            type="button"
-            className={`monthly-trend-column${entry.year === year && entry.month === month ? ' is-selected' : ''}`}
-            aria-label={`${formatMonthLabel(entry.key, 'long')}: in ${formatMoney(entry.moneyIn.toFixed(2))}, spent ${formatMoney(entry.spent.toFixed(2))}`}
-            onClick={() => setPeriod(entry.year, entry.month)}
-          >
-            <span className="monthly-trend-bars">
-              <span className={`monthly-trend-bar is-in${isCut(entry.moneyIn) ? ' is-cut' : ''}`} style={{ height: heightOf(entry.moneyIn) }} />
-              <span className={`monthly-trend-bar is-out${isCut(entry.spent) ? ' is-cut' : ''}`} style={{ height: heightOf(entry.spent) }} />
-            </span>
-            <span className="monthly-trend-spent monthly-trend-full">{formatMoney(entry.spent.toFixed(0))}</span>
-            <span className="monthly-trend-spent monthly-trend-compact">{formatCompact(entry.spent)}</span>
-            <span className="monthly-trend-label">{new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(entry.year, entry.month - 1, 1))}</span>
-          </button>
-        ))}
-      </div>
-    </Card>
+      {!months ? <p className="dashboard-muted" role="status">Loading monthly trend…</p> : (
+        <>
+          <div className="monthly-trend-plot">
+            <span className="monthly-trend-zero" style={{ height: aboveHeight }} aria-hidden="true">€0</span>
+            {months.map((entry) => {
+              const selected = entry.key === selectedKey
+              const value = entry.available
+              const below = value !== null && value < 0
+              const exact = value === null ? 'Amount unavailable' : formatMoney(value.toFixed(2))
+              const label = value === null
+                ? '—'
+                : Math.abs(value) < 1000 && !Number.isInteger(value) ? exact : formatMoneyCompact(value)
+              const caption = <span className="monthly-trend-value">{label}</span>
+              const bar = value !== null && value !== 0 && (
+                <span className="monthly-trend-bar" style={{ height: plotHeight(value) }} />
+              )
+
+              return (
+                <button
+                  key={entry.key}
+                  type="button"
+                  className={`monthly-trend-month${below ? ' is-deficit' : ''}`}
+                  aria-pressed={selected}
+                  aria-label={`${formatMonthLabel(entry.key, 'long')}, ${exact}`}
+                  title={exact}
+                  onClick={() => setPeriod(entry.year, entry.month)}
+                  disabled={entry.year < 2000}
+                >
+                  <span className="monthly-trend-above" style={{ height: aboveHeight }}>
+                    {!below && <>{caption}{bar}</>}
+                  </span>
+                  {belowHeight && (
+                    <span className="monthly-trend-below" style={{ height: belowHeight }}>
+                      {below && <>{bar}{caption}</>}
+                    </span>
+                  )}
+                  <span className="monthly-trend-label">{shortMonth.format(new Date(entry.year, entry.month - 1, 1))}</span>
+                </button>
+              )
+            })}
+          </div>
+          {months.some((entry) => entry.available === null) && (
+            <p className="dashboard-muted">A dash means the amount is unavailable.</p>
+          )}
+        </>
+      )}
+    </section>
   )
 }

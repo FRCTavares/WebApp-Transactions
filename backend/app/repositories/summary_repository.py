@@ -9,6 +9,7 @@ from app.models.owed_item import OwedItem
 from app.models.owed_payment import OwedPayment, OwedPaymentAllocation
 from app.models.transaction import Transaction
 from app.models.user_preferences import UserPreferences
+from app.repositories.transaction_repository import uncategorised_condition
 
 
 class SummaryRepository:
@@ -233,19 +234,41 @@ class SummaryRepository:
             str(preferences.monthly_investment_goal_eur)
         )
 
-    def get_open_owed_amount(
-        self,
-        *,
-        user_id: str,
-    ) -> Decimal:
+    def count_uncategorised_by_direction(
+        self, start_date: date, end_date: date, *, user_id: str,
+    ) -> dict[str, int]:
         statement = (
-            select(func.coalesce(func.sum(OwedItem.amount_remaining), 0))
-            .where(OwedItem.user_id == user_id)
-            .where(OwedItem.status != "paid")
-            .where(OwedItem.status != "cancelled")
+            select(Transaction.direction, func.count(Transaction.id))
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.date >= start_date,
+                Transaction.date < end_date,
+                uncategorised_condition(),
+            )
+            .group_by(Transaction.direction)
+        )
+        return {direction: count for direction, count in self.db.execute(statement)}
+
+    def _open_owed_items(self, statement, *, user_id: str):
+        return statement.where(
+            OwedItem.user_id == user_id,
+            OwedItem.status.in_(("open", "partially_paid")),
+            OwedItem.deleted_at.is_(None),
         )
 
+    def get_open_owed_amount(self, *, user_id: str) -> Decimal:
+        statement = self._open_owed_items(
+            select(func.coalesce(func.sum(OwedItem.amount_remaining), 0)),
+            user_id=user_id,
+        )
         return Decimal(str(self.db.scalar(statement)))
+
+    def get_open_owed_balances(self, *, user_id: str) -> list[tuple[str, Decimal]]:
+        statement = self._open_owed_items(
+            select(OwedItem.person, func.sum(OwedItem.amount_remaining)),
+            user_id=user_id,
+        ).group_by(OwedItem.person)
+        return [(person, amount) for person, amount in self.db.execute(statement)]
 
     def _linked_investment_cashflow_exists(
         self,

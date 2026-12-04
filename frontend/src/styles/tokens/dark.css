@@ -40,6 +40,7 @@
   /* -- Text ------------------------------------------------------------------ */
   --color-text: var(--zinc-100);
   --color-text-muted: var(--zinc-400);
+  --color-dashboard-secondary: var(--color-text-muted);
   --color-text-subtle: var(--zinc-500);
   --color-text-inverse: var(--zinc-950);
 

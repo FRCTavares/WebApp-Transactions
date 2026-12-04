@@ -1,5 +1,6 @@
 import { Receipt } from 'lucide-react'
-import { Card, EmptyState } from '../ui'
+import { Link } from 'react-router'
+import { EmptyState } from '../ui'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   getCategoryLabel,
@@ -10,59 +11,47 @@ import type { Transaction } from '../../types/api'
 
 type RecentTransactionsListProps = {
   transactions: Transaction[]
-  monthLabel: string
+  error: string | null
 }
 
-export function RecentTransactionsList({
-  transactions,
-  monthLabel,
-}: RecentTransactionsListProps) {
+export function RecentTransactionsList({ transactions, error }: RecentTransactionsListProps) {
   return (
-    <Card as="section" padding="md" className="dashboard-recent-panel">
+    <section className="dashboard-recent-panel" aria-labelledby="dashboard-recent-heading">
       <div className="dashboard-panel-header">
-        <div>
-          <h2>Recent transactions</h2>
-          <p>Latest spending in {monthLabel}</p>
-        </div>
+        <h2 id="dashboard-recent-heading">Recently recorded</h2>
+        <Link className="dashboard-text-action" to="/transactions" aria-label="View all transactions">
+          View all <span aria-hidden="true">→</span>
+        </Link>
       </div>
-
-      <div className="dashboard-recent-list">
-        {transactions.map((transaction) => {
-          const amount = getRecentTransactionAmount(transaction)
-          const secondary = getSecondaryReasonText(transaction)
-
-          return (
-            <article key={transaction.id} className="dashboard-recent-row">
-              <div className="dashboard-recent-main">
-                <strong>{transaction.description}</strong>
-                <span className="dashboard-recent-meta">
-                  <span className="dashboard-recent-category">
-                    {getCategoryLabel(transaction)}
+      {error ? (
+        <p className="dashboard-muted" role="status">Recent spending couldn’t be loaded.</p>
+      ) : transactions.length === 0 ? (
+        <EmptyState
+          size="sm"
+          icon={Receipt}
+          title="No recent spending found for this month."
+          description="Spending you record this month will appear here."
+        />
+      ) : (
+        <div className="dashboard-recent-list">
+          {transactions.map((transaction) => {
+            const amount = getRecentTransactionAmount(transaction)
+            const reason = getSecondaryReasonText(transaction)
+            return (
+              <article key={transaction.id} className="dashboard-recent-row">
+                <div className="dashboard-recent-main">
+                  <strong>{transaction.description}</strong>
+                  <span className="dashboard-recent-meta">
+                    {getCategoryLabel(transaction)} · {formatDate(transaction.date)}
+                    {reason && ` · ${reason}`}
                   </span>
-                  <span>{formatDate(transaction.date)}</span>
-                  {secondary && <span className="dashboard-recent-reason">· {secondary}</span>}
-                </span>
-              </div>
-              <strong
-                className={`dashboard-recent-amount ${
-                  amount < 0 ? 'is-negative' : 'is-positive'
-                }`}
-              >
-                {formatMoney(amount.toFixed(2))}
-              </strong>
-            </article>
-          )
-        })}
-
-        {transactions.length === 0 && (
-          <EmptyState
-            size="sm"
-            icon={Receipt}
-            title="No recent spending found for this month."
-            description="Spending you record this month will appear here."
-          />
-        )}
-      </div>
-    </Card>
+                </div>
+                <strong className="dashboard-recent-amount">{formatMoney(amount.toFixed(2))}</strong>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </section>
   )
 }

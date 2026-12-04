@@ -13,6 +13,10 @@ from app.models.transaction import Transaction
 from app.schemas.transaction import TransactionCreate, TransactionUpdate
 
 
+def uncategorised_condition():
+    return or_(Transaction.category.is_(None), func.trim(Transaction.category) == "")
+
+
 class TransactionRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -67,7 +71,7 @@ class TransactionRepository:
             statement = statement.where(Transaction.direction == direction)
 
         if uncategorised_only:
-            statement = statement.where(or_(Transaction.category.is_(None), func.trim(Transaction.category) == ""))
+            statement = statement.where(uncategorised_condition())
         elif category is not None:
             statement = statement.where(Transaction.category == category)
 

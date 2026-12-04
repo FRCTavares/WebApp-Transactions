@@ -50,7 +50,9 @@ export function TransactionsPage() {
   const batchParam = searchParams.get('batch')
   const isBatchReview = batchParam !== null
   const batchId = getImportBatchId(batchParam)
-  const onlyUncategorised = isBatchReview && searchParams.get('uncategorised') === 'true'
+  const onlyUncategorised = searchParams.get('uncategorised') === 'true'
+  const isMonthlyReview = !isBatchReview && onlyUncategorised
+  const isPaginatedReview = isBatchReview || isMonthlyReview
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [bulkCategory, setBulkCategory] = useState('')
   const [isSavingCategories, setIsSavingCategories] = useState(false)
@@ -171,11 +173,11 @@ export function TransactionsPage() {
   function loadTransactions(activeFilters = filters, page = batchPage) {
     const request = ++listRequest.current
     setError(null)
-    if (isBatchReview) {
+    if (isPaginatedReview) {
       clearSelection()
       setTransactions([])
       setHasNextBatchPage(false)
-      if (batchId === null) {
+      if (isBatchReview && batchId === null) {
         setError('This import batch link is invalid.')
         setIsTransactionsLoading(false)
         return
@@ -185,12 +187,12 @@ export function TransactionsPage() {
 
     listTransactions({
       ...getRequestFilters(activeFilters),
-      ...(isBatchReview ? { limit: BATCH_PAGE_SIZE + 1, offset: page * BATCH_PAGE_SIZE } : { limit: 500 }),
+      ...(isPaginatedReview ? { limit: BATCH_PAGE_SIZE + 1, offset: page * BATCH_PAGE_SIZE } : { limit: 500 }),
     })
       .then((rows) => {
         if (request !== listRequest.current) return
-        setTransactions(isBatchReview ? rows.slice(0, BATCH_PAGE_SIZE) : rows)
-        setHasNextBatchPage(isBatchReview && rows.length > BATCH_PAGE_SIZE)
+        setTransactions(isPaginatedReview ? rows.slice(0, BATCH_PAGE_SIZE) : rows)
+        setHasNextBatchPage(isPaginatedReview && rows.length > BATCH_PAGE_SIZE)
       })
       .catch((caughtError: unknown) => {
         if (request === listRequest.current) {
@@ -614,13 +616,13 @@ export function TransactionsPage() {
   }
 
   const selectedMonth = filters.month || monthKey
-  const displayTransactions = isBatchReview
+  const displayTransactions = isPaginatedReview
     ? sortTransactionsForDisplay(transactions)
     : getTransactionsForDisplay(transactions, selectedMonth, filters.showFullyOwed)
 
   const viewProps = {
     direction, error, message, dataWarning, isTransactionsLoading,
-    isBatchReview, batch, batchPage, hasNextBatchPage, onBatchPageChange: changeBatchPage,
+    isBatchReview, isMonthlyReview, onlyUncategorised, batch, batchPage, hasNextBatchPage, onBatchPageChange: changeBatchPage,
     bulkReview: isBatchReview ? {
       onlyUncategorised, onToggleUncategorised: toggleUncategorised,
       selectedIds, onToggleSelection: toggleSelection, onClear: clearSelection,
