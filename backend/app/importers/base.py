@@ -21,6 +21,7 @@ class NormalisedTransaction:
     cashflow_type: str | None = None
     external_id: str | None = None
     notes: str | None = None
+    source_page: int | None = None
 
 
 @dataclass(frozen=True)

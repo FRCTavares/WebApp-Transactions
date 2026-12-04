@@ -1,7 +1,7 @@
 from datetime import date as DateType, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ImportPreviewTransaction(BaseModel):
@@ -24,6 +24,7 @@ class ImportPreviewTransaction(BaseModel):
     dedupe_hash: str
     is_duplicate: bool = False
     category: str | None = None
+    source_page: int | None = None
 
 
 class ImportPreviewInvestmentEvent(BaseModel):
@@ -73,3 +74,19 @@ class ImportPreviewResponse(BaseModel):
     invalid_rows: list[ImportInvalidRow]
     preview_id: str | None = None
     expires_at: datetime | None = None
+
+
+class ImportOwedShare(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    person: str = Field(min_length=1, max_length=100)
+    amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)
+
+
+class ImportTransactionEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    row_number: int = Field(gt=0)
+    description: str = Field(min_length=1, max_length=255)
+    category: str | None = Field(default=None, max_length=100)
+    owed: list[ImportOwedShare] = Field(default_factory=list, max_length=25)

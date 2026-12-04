@@ -19,6 +19,8 @@ vi.mock('../src/api/imports', () => ({
   previewImport: mocks.previewImport,
 }))
 
+vi.mock('../src/api/transactionCategories', () => ({ listTransactionCategories: vi.fn().mockResolvedValue([]) }))
+
 describe('import preview workflow', () => {
   beforeEach(() => {
     mocks.commitImport.mockReset()
@@ -93,9 +95,10 @@ describe('import preview workflow', () => {
     await user.upload(screen.getByLabelText('File'), file)
     await user.click(screen.getByRole('button', { name: 'Preview file' }))
 
-    expect(await screen.findByText('Duplicate transaction rows')).toBeInTheDocument()
-    expect(screen.getByText(/Historical EUR conversion could not be resolved/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Commit 1 rows' })).toBeDisabled()
+    await user.click(await screen.findByText('Skipped (1)'))
+    expect(screen.getByText('Duplicate transactions')).toBeVisible()
+    expect(screen.getByText(/EUR conversion required/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
     expect(mocks.commitImport).not.toHaveBeenCalled()
   })
   it('commits a reviewed import with no blocking FX rows', async () => {
@@ -145,14 +148,15 @@ describe('import preview workflow', () => {
     await user.upload(screen.getByLabelText('File'), file)
     await user.click(screen.getByRole('button', { name: 'Preview file' }))
 
+    await user.click(await screen.findByRole('button', { name: 'Continue' }))
     const commitButton = await screen.findByRole('button', {
-      name: 'Commit 1 rows',
+      name: 'Import 1 row',
     })
 
     expect(commitButton).toBeDisabled()
 
     await user.click(
-      screen.getByText(/I reviewed this exact preview/),
+      screen.getByText(/Confirm reviewed rows/),
     )
 
     expect(commitButton).toBeEnabled()
@@ -164,8 +168,8 @@ describe('import preview workflow', () => {
       file,
       'preview-2',
     )
-    expect(await screen.findByText('Import committed.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Review imported transactions' }))
+    expect(await screen.findByText('Import complete')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Review in Activity' }))
       .toHaveAttribute('href', '/transactions?batch=17')
   })
 

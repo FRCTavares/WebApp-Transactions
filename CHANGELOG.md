@@ -10,6 +10,13 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+### Import review
+
+- Separate file selection, review, confirmation and history. Review bank transactions alongside Trading 212 investment events with distinct skipped and FX states.
+- Rename and categorise new transactions and assign owed shares before saving. Transactions and their shares are saved together and appear in Activity and Owed To Me.
+- Preview text-based Revolut and ActivoBank PDF statements alongside their existing CSV and XLSX formats. Review source page references and skipped rows before importing.
+- Review committed statements in batch-scoped Activity, categorise rows in bulk and check rollback impact before removing a batch.
+
 ### Removed
 
 - All Supabase code: the legacy Supabase sign-in mode (the JWT/JWKS verification, `AUTH_MODE`, `VITE_AUTH_MODE`, the `@supabase/supabase-js` client and the `PyJWT` dependency) and the Supabase account-deletion client. Sign-in is Google Identity Services verified once by the API, which issues its own session token; account deletion removes the person's data. Production now requires `GOOGLE_CLIENT_ID` and a `SESSION_SECRET` of at least 32 characters (already set on the server; the leftover `AUTH_MODE` and `VITE_AUTH_MODE` settings are ignored). The e2e setup mints session tokens instead of Supabase JWTs (not run here).

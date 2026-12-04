@@ -4,6 +4,7 @@ import type {
   ImportBatchRollbackPreview,
   ImportCommitResponse,
   ImportPreviewResponse,
+  ImportTransactionEdit,
   InvestmentEvent,
   LegacyExcelWealthCommitResponse,
   LegacyExcelWealthPreviewResponse,
@@ -28,9 +29,11 @@ export function commitImport(
   source: string,
   file: File,
   previewId: string,
+  edits: ImportTransactionEdit[] = [],
 ) {
   const formData = buildImportForm(source, file)
   formData.append('preview_id', previewId)
+  if (edits.length) formData.append('edits', JSON.stringify(edits))
 
   return apiPostForm<ImportCommitResponse>(
     '/api/import/commit',

@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth.current_user import CurrentUser, get_current_user
@@ -12,7 +13,7 @@ from app.repositories.wealth_repository import WealthRepository
 from app.schemas.fx_match import FxMatchPreviewResponse
 from app.security.rate_limit import enforce_upload_rate_limit
 from app.schemas.import_batch import ImportBatchDeleteResponse, ImportBatchRead, ImportBatchRollbackPreview
-from app.schemas.import_preview import ImportPreviewResponse
+from app.schemas.import_preview import ImportPreviewResponse, ImportTransactionEdit
 from app.schemas.investment_event import InvestmentEventRead
 from app.schemas.transaction import TransactionRead
 from app.services.fx_match_service import FxMatchService
@@ -199,6 +200,7 @@ async def commit_import(
     source: str = Form(...),
     preview_id: str = Form(...),
     file: UploadFile = File(...),
+    edits: str | None = Form(default=None, max_length=500_000),
     service: ImportService = Depends(get_import_service),
     current_user: CurrentUser = Depends(get_current_user),
 ):
@@ -207,9 +209,15 @@ async def commit_import(
         policy=get_standard_upload_policy(source),
     )
 
+    try:
+        row_edits = TypeAdapter(list[ImportTransactionEdit]).validate_json(edits) if edits else []
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail="Invalid transaction edits.") from error
+
     return service.commit_import_from_file(
         source=source,
         preview_id=preview_id,
+        edits=row_edits,
         file_content=upload.content,
         filename=upload.filename,
         current_user=current_user,

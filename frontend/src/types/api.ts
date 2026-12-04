@@ -500,6 +500,15 @@ export type CategorySummaryResponse = {
 export type ImportCommitResponse = {
   import_batch_id: number
   transactions_inserted: number
+  investment_events_inserted: number
+  owed_items_inserted?: number
+}
+
+export type ImportTransactionEdit = {
+  row_number: number
+  description: string
+  category: string | null
+  owed: { person: string; amount: string }[]
 }
 
 export type ImportPreviewTransaction = {
@@ -522,6 +531,7 @@ export type ImportPreviewTransaction = {
   dedupe_hash: string
   is_duplicate: boolean
   category: string | null
+  source_page?: number | null
 }
 
 export type ImportPreviewInvestmentEvent = {

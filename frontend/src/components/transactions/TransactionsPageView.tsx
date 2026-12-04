@@ -205,7 +205,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
           {props.batch && <strong>{props.batch.filename}</strong>}
           <p>All statement dates are included. Use filters to narrow the results.</p>
           <div className="action-group">
-            <Link className="ui-button ui-button-secondary ui-button-sm" to="/import">Back to import history</Link>
+            <Link className="ui-button ui-button-secondary ui-button-sm" to="/import?view=history">Back to import history</Link>
             <Link className="ui-button ui-button-ghost ui-button-sm" to="/transactions">Exit batch review</Link>
           </div>
         </div>

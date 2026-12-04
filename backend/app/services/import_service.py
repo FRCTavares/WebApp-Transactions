@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal, ROUND_HALF_UP
 from zipfile import BadZipFile
 
 from fastapi import HTTPException, status
@@ -8,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.auth.current_user import CurrentUser
 from app.importers.activobank import ActivoBankImporter
+from app.importers.bank_pdf import read_bank_pdf
 from app.importers.base import (
     ImportParseResult,
     NormalisedInvestmentEvent,
@@ -32,8 +34,12 @@ from app.schemas.import_preview import (
     ImportPreviewInvestmentEvent,
     ImportPreviewResponse,
     ImportPreviewTransaction,
+    ImportTransactionEdit,
 )
+from app.schemas.owed_item import OwedItemCreate
 from app.services.dedupe_service import DedupeService
+from app.services.owed_service import OwedService
+from app.services.transaction_service import TransactionService
 from app.services.import_fx_resolution_service import (
     ImportFxResolutionService,
 )
@@ -159,6 +165,13 @@ class ImportService:
             OwedPaymentAllocation.owed_item_id.in_(owed_items),
         ).limit(1)) is not None:
             blockers.append("This import has linked repayments. Resolve those links before rolling it back.")
+
+        if db.scalar(select(OwedItem.id).where(
+            OwedItem.id.in_(owed_items),
+            OwedItem.amount_paid > 0,
+            OwedItem.source.in_(("revolut", "activobank", "trading212")),
+        ).limit(1)) is not None:
+            blockers.append("This import includes owed items recorded as paid.")
 
         if db.scalar(select(OwedItem.id).where(
             OwedItem.linked_transaction_id.in_(transactions),
@@ -322,6 +335,7 @@ class ImportService:
         filename: str,
         *,
         current_user: CurrentUser,
+        edits: list[ImportTransactionEdit] | None = None,
     ) -> dict[str, int | str]:
         if self.preview_binding_service is None:
             raise RuntimeError(
@@ -351,12 +365,17 @@ class ImportService:
             resolved_payload=self._serialize_resolved_preview(preview),
         )
 
-        return self._commit_preview(
-            source=source,
-            filename=filename,
-            preview=preview,
-            current_user=current_user,
-        )
+        try:
+            return self._commit_preview(
+                source=source,
+                filename=filename,
+                preview=preview,
+                current_user=current_user,
+                edits=edits,
+            )
+        except Exception:
+            self.import_batch_repository.db.rollback()
+            raise
 
     def commit_import(
         self,
@@ -386,6 +405,12 @@ class ImportService:
         filename: str,
     ) -> ImportParseResult:
         source = source.strip().lower()
+
+        if source in {"revolut", "activobank"} and filename.lower().endswith(".pdf"):
+            try:
+                return read_bank_pdf(file_content, source)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from error
 
         if source == "activobank":
             transactions = self._parse_activobank_file(
@@ -571,8 +596,21 @@ class ImportService:
         preview: ImportPreviewResponse,
         *,
         current_user: CurrentUser,
+        edits: list[ImportTransactionEdit] | None = None,
     ) -> dict[str, int | str]:
         self._raise_for_pending_fx(preview)
+
+        row_edits = self._validate_transaction_edits(preview, edits or [], current_user)
+        if row_edits:
+            preview = preview.model_copy(update={
+                "transactions": [
+                    row.model_copy(update={
+                        "description": row_edits[row.row_number].description,
+                        "category": row_edits[row.row_number].category,
+                    }) if row.row_number in row_edits else row
+                    for row in preview.transactions
+                ],
+            })
 
         rows_skipped = preview.rows_duplicates + preview.rows_invalid
         rows_inserted = len(
@@ -626,6 +664,10 @@ class ImportService:
                     commit=False,
                 )
 
+            owed_count = self._insert_imported_shares(
+                preview, transactions_to_insert, row_edits, current_user,
+            )
+
             if (
                 investment_events_to_insert
                 and self.investment_event_repository is not None
@@ -655,7 +697,79 @@ class ImportService:
             "rows_skipped": rows_skipped,
             "transactions_inserted": len(transactions_to_insert),
             "investment_events_inserted": len(investment_events_to_insert),
+            **({"owed_items_inserted": owed_count} if owed_count else {}),
         }
+
+    def _validate_transaction_edits(
+        self,
+        preview: ImportPreviewResponse,
+        edits: list[ImportTransactionEdit],
+        current_user: CurrentUser,
+    ) -> dict[int, ImportTransactionEdit]:
+        if not edits:
+            return {}
+
+        rows = {row.row_number: row for row in preview.transactions if not row.is_duplicate}
+        transaction_service = TransactionService(self.transaction_repository)
+        by_number: dict[int, ImportTransactionEdit] = {}
+        for edit in edits:
+            row = rows.get(edit.row_number)
+            if row is None or edit.row_number in by_number:
+                raise HTTPException(422, "Each edit must refer to one new transaction.")
+            transaction_service.validate_category(
+                edit.category,
+                direction=row.direction,
+                cashflow_type=row.cashflow_type,
+                current_user=current_user,
+                current_value=row.category,
+            )
+            if edit.owed:
+                if row.direction != "out" or row.cashflow_type != "expense" or row.currency != "EUR":
+                    raise HTTPException(422, "Only EUR expenses can be split.")
+                if sum(share.amount for share in edit.owed) > row.amount:
+                    raise HTTPException(422, "Owed shares exceed the expense amount.")
+                if len({share.person.casefold() for share in edit.owed}) != len(edit.owed):
+                    raise HTTPException(422, "Use each person only once per expense.")
+            by_number[edit.row_number] = edit.model_copy(update={"category": edit.category or None})
+        return by_number
+
+    def _insert_imported_shares(
+        self,
+        preview: ImportPreviewResponse,
+        transactions: list[Transaction],
+        edits: dict[int, ImportTransactionEdit],
+        current_user: CurrentUser,
+    ) -> int:
+        if not any(edit.owed for edit in edits.values()):
+            return 0
+        if self.owed_repository is None:
+            raise RuntimeError("Import owed repository is not configured")
+
+        owed_service = OwedService(self.owed_repository, self.transaction_repository)
+        count = 0
+        for row, transaction in zip(
+            (row for row in preview.transactions if not row.is_duplicate),
+            transactions,
+            strict=True,
+        ):
+            edit = edits.get(row.row_number)
+            if not edit:
+                continue
+            for share in edit.owed:
+                owed_service.create_owed_item(
+                    OwedItemCreate(
+                        person=share.person,
+                        reason=transaction.description,
+                        amount_total=share.amount,
+                        source=transaction.source,
+                        linked_transaction_id=transaction.id,
+                        import_batch_id=transaction.import_batch_id,
+                    ),
+                    current_user=current_user,
+                    commit=False,
+                )
+                count += 1
+        return count
 
     def _resolve_pending_fx(
         self,
@@ -810,14 +924,20 @@ class ImportService:
             )
             or dedupe_hash in seen_hashes
         )
-        category = None
+        amount = transaction.amount
+        currency = transaction.currency
+        if transaction.source_page is not None and currency != "EUR" and transaction.fx_rate_to_eur:
+            amount = (amount * transaction.fx_rate_to_eur).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if amount <= 0:
+                raise ValueError(f"Page {transaction.source_page}: converted EUR amount rounds to zero.")
+            currency = "EUR"
 
         return ImportPreviewTransaction(
             row_number=row_number,
             date=transaction.date,
             raw_description=transaction.raw_description,
             description=transaction.description,
-            amount=transaction.amount,
+            amount=amount,
             original_amount=transaction.original_amount,
             original_currency=transaction.original_currency,
             fx_rate_to_eur=transaction.fx_rate_to_eur,
@@ -826,12 +946,12 @@ class ImportService:
             cashflow_type=self._get_cashflow_type(transaction),
             source=transaction.source,
             account=transaction.account,
-            currency=transaction.currency,
+            currency=currency,
             external_id=transaction.external_id,
             notes=transaction.notes,
             dedupe_hash=dedupe_hash,
             is_duplicate=is_duplicate,
-            category=category,
+            source_page=transaction.source_page,
         )
 
     def _build_preview_investment_event(

@@ -50,7 +50,7 @@ const PAGE_CASES: PageCase[] = [
   {
     name: 'import',
     path: '/import',
-    heading: 'Import CSV/XLSX',
+    heading: 'Import',
   },
   {
     name: 'categories',

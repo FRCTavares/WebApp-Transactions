@@ -28,15 +28,15 @@ test('seeds representative categories, transactions, owed, and wealth data', asy
   // before continuing with the rest of the seed.
   await page.getByRole('button', { name: 'Skip for now' }).click()
 
-  await page.getByLabel('Name').fill(groceriesCategory)
+  await page.getByLabel('Name', { exact: true }).fill(groceriesCategory)
   await page.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByText(groceriesCategory)).toBeVisible()
 
-  await page.getByLabel('Name').fill(utilitiesCategory)
+  await page.getByLabel('Name', { exact: true }).fill(utilitiesCategory)
   await page.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByText(utilitiesCategory)).toBeVisible()
 
-  await page.getByLabel('Name').fill(salaryCategory)
+  await page.getByLabel('Name', { exact: true }).fill(salaryCategory)
   await page.getByLabel('Used for').selectOption({ label: 'Money In' })
   await page.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByText(salaryCategory)).toBeVisible()
@@ -80,7 +80,7 @@ test('seeds representative categories, transactions, owed, and wealth data', asy
   await page.goto('/wealth')
 
   await page.getByRole('button', { name: 'Account', exact: true }).click()
-  await page.getByLabel('Name').fill(wealthAccountName)
+  await page.getByLabel('Name', { exact: true }).fill(wealthAccountName)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('Wealth account created.')).toBeVisible()
 
