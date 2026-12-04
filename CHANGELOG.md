@@ -10,6 +10,10 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+### Dashboard
+
+- Keep category details, loading and errors tied to the selected month and category when switching quickly.
+
 ### Import review
 
 - Separate file selection, review, confirmation and history. Review bank transactions alongside Trading 212 investment events with distinct skipped and FX states.

@@ -1,4 +1,5 @@
 import { Receipt } from 'lucide-react'
+import { StatusMessage } from '../StatusMessage'
 import {
   Badge,
   Button,
@@ -25,6 +26,7 @@ type CategoryDetailPanelProps = {
   category: string
   transactions: Transaction[]
   isLoading: boolean
+  error?: string
   onClose: () => void
 }
 
@@ -32,6 +34,7 @@ export function CategoryDetailPanel({
   category,
   transactions,
   isLoading,
+  error,
   onClose,
 }: CategoryDetailPanelProps) {
   return (
@@ -47,7 +50,11 @@ export function CategoryDetailPanel({
       </div>
 
       {isLoading ? (
-        <Skeleton variant="text" lines={4} />
+        <div role="status" aria-label="Loading category details">
+          <Skeleton variant="text" lines={4} />
+        </div>
+      ) : error ? (
+        <StatusMessage error={error} />
       ) : (
         <>
           <div className="dashboard-mobile-category-transactions">
