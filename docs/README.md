@@ -19,6 +19,7 @@ stack, and build versioning. This folder holds the detailed docs it links to.
 
 ## Product and quality
 
+- [Vault product reference](product/README.md) — screen inventory, end-to-end flows and data dependencies
 - [`production-roadmap.md`](production-roadmap.md) — status, accepted constraints, resolved decisions
 - [`privacy.md`](privacy.md) — privacy and account deletion
 - [`internationalization.md`](internationalization.md) — locale, currency, translation
