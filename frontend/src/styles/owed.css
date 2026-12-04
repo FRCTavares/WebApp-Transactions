@@ -940,3 +940,14 @@
 .owed-person-groups .owed-person-more:hover {
   background: var(--color-surface-hover);
 }
+
+.owed-card-payment-action {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .owed-card-payment-action {
+    display: flex;
+    margin-block-end: var(--space-3);
+  }
+}
