@@ -134,6 +134,7 @@ type OwedItemsTableProps = {
   onStartEdit: (item: OwedItem) => void
   onSaveEdit: () => void
   onMarkPaid: (item: OwedItem) => void
+  onRecordPayment: (person: string) => void
   onDelete: (item: OwedItem) => void
   onFormChange: (field: keyof OwedFormState, value: string) => void
   onEditFormChange: (field: keyof OwedFormState, value: string) => void
@@ -152,6 +153,7 @@ export function OwedItemsTable({
   onStartEdit,
   onSaveEdit,
   onMarkPaid,
+  onRecordPayment,
   onDelete,
   onFormChange,
   onEditFormChange,
@@ -223,6 +225,21 @@ export function OwedItemsTable({
                   </div>
                   <strong>{formatMoney(group.totalRemaining.toFixed(2))}</strong>
                 </div>
+
+                {group.items.some((item) =>
+                  (item.status === 'open' || item.status === 'partially_paid') && Number(item.amount_remaining) > 0,
+                ) && (
+                  <div className="owed-card-payment-action">
+                    <Button
+                      size="sm"
+                      iconLeft={CircleDollarSign}
+                      aria-label={`Record payment from ${group.person}`}
+                      onClick={() => onRecordPayment(group.person)}
+                    >
+                      Record payment
+                    </Button>
+                  </div>
+                )}
 
                 {(personGroups.length > 1 || group.items.length > COLLAPSED_ITEMS) && (
                   <div className="owed-person-card-hint">
@@ -313,6 +330,7 @@ export function OwedItemsTable({
                               iconLeft={CircleDollarSign}
                               onClick={() => onMarkPaid(item)}
                               aria-label={`Mark ${item.reason} as paid`}
+                              title="Settle this item directly"
                             >
                               Mark paid
                             </Button>

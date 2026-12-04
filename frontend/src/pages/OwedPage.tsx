@@ -23,6 +23,7 @@ import {
   getManualPaymentAllocations,
   getTodayDate,
   getPaymentPeople,
+  getPersonKey,
   type PaymentFormState,
 } from '../utils/owedPaymentUtils'
 
@@ -87,6 +88,17 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(objectUrl)
 }
 
+async function loadOpenPaymentItems(isActive: () => boolean) {
+  const pageSize = 500
+  const items: OwedItem[] = []
+  for (let offset = 0; isActive(); offset += pageSize) {
+    const page = await listOwedItems({ status: 'active', limit: pageSize, offset })
+    items.push(...page)
+    if (page.length < pageSize) break
+  }
+  return items
+}
+
 export function OwedPage() {
   const [items, setItems] = useState<OwedItem[]>([])
   const [paymentLinkedTransactions, setPaymentLinkedTransactions] = useState<Transaction[]>([])
@@ -97,6 +109,9 @@ export function OwedPage() {
   const [editingItem, setEditingItem] = useState<OwedItem | null>(null)
   const [isCreateRowOpen, setIsCreateRowOpen] = useState(false)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
+  const [paymentItems, setPaymentItems] = useState<OwedItem[] | null>(null)
+  const [paymentItemsError, setPaymentItemsError] = useState<string | null>(null)
+  const [paymentError, setPaymentError] = useState<string | null>(null)
   const [paymentForm, setPaymentForm] = useState<PaymentFormState>(getInitialPaymentFormState)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -109,6 +124,7 @@ export function OwedPage() {
   const paymentDialogRef = useDialogAccessibility<HTMLDivElement>({
     onClose: closePaymentModal,
     isOpen: isPaymentModalOpen,
+    isCloseDisabled: isPaymentSubmitting,
   })
 
   const loadItems = useCallback((status = statusFilter) => {
@@ -159,6 +175,36 @@ export function OwedPage() {
     return () => window.clearTimeout(timeoutId)
   }, [])
 
+  useEffect(() => {
+    if (!isPaymentModalOpen) return
+
+    let active = true
+    void loadOpenPaymentItems(() => active)
+      .then((openItems) => {
+        if (!active) return
+        setPaymentItems(openItems)
+        setPaymentForm((current) => ({
+          ...current,
+          person: getPaymentPeople(openItems).find((person) =>
+            getPersonKey(person) === getPersonKey(current.person),
+          ) ?? current.person,
+        }))
+      })
+      .catch(() => {
+        if (active) setPaymentItemsError('Could not load open items. Close the dialog and try again.')
+      })
+
+    return () => { active = false }
+  }, [isPaymentModalOpen])
+
+  function openPaymentModal(person = '') {
+    setPaymentForm({ ...getInitialPaymentFormState(), person })
+    setPaymentItems(null)
+    setPaymentItemsError(null)
+    setPaymentError(null)
+    setIsPaymentModalOpen(true)
+  }
+
   function updateForm(field: keyof OwedFormState, value: string) {
     setForm((currentForm) => ({
       ...currentForm,
@@ -187,6 +233,7 @@ export function OwedPage() {
     setPaymentForm((currentForm) => ({
       ...currentForm,
       person,
+      allocationStopBeforeId: '',
       allocationAmounts: {},
     }))
   }
@@ -202,27 +249,27 @@ export function OwedPage() {
   }
 
   async function recordPaymentFromForm() {
-    if (isPaymentSubmitting) {
+    if (isPaymentSubmitting || !paymentItems) {
       return
     }
 
-    setError(null)
+    setPaymentError(null)
     setMessage(null)
 
     const amount = Math.abs(Number(paymentForm.amount.replace(',', '.')))
 
     if (!paymentForm.person.trim()) {
-      setError('Person is required.')
+      setPaymentError('Person is required.')
       return
     }
 
-    if (!amount || Number.isNaN(amount)) {
-      setError('Amount received must be a positive number.')
+    if (!amount || !Number.isFinite(amount)) {
+      setPaymentError('Amount received must be a positive number.')
       return
     }
 
     if (!paymentForm.paymentDate) {
-      setError('Payment date is required.')
+      setPaymentError('Payment date is required.')
       return
     }
 
@@ -251,7 +298,7 @@ export function OwedPage() {
     try {
       linkedTransactionId = parseLinkedTransactionId(paymentForm.linkedTransactionId)
     } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Invalid linked transaction ID.')
+      setPaymentError(caughtError instanceof Error ? caughtError.message : 'Invalid linked transaction ID.')
       return
     }
 
@@ -259,7 +306,7 @@ export function OwedPage() {
     const manualAllocationTotal = getManualAllocationTotal(paymentForm)
 
     if (manualAllocationTotal > amount) {
-      setError(
+      setPaymentError(
         `Reduce allocations by ${formatMoney((manualAllocationTotal - amount).toFixed(2))}. `
         + `The payment is ${formatMoney(amount.toFixed(2))}, but allocations total ${formatMoney(manualAllocationTotal.toFixed(2))}.`,
       )
@@ -296,7 +343,7 @@ export function OwedPage() {
       setIsPaymentModalOpen(false)
       loadItems()
     } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to record payment')
+      setPaymentError(caughtError instanceof Error ? caughtError.message : 'Failed to record payment')
     } finally {
       setIsPaymentSubmitting(false)
     }
@@ -487,10 +534,7 @@ export function OwedPage() {
               size="sm"
               className="desktop-only"
               iconLeft={CircleDollarSign}
-              onClick={() => {
-                setPaymentForm(getInitialPaymentFormState())
-                setIsPaymentModalOpen(true)
-              }}
+              onClick={() => openPaymentModal()}
             >
               Record Payment
             </Button>
@@ -557,7 +601,10 @@ export function OwedPage() {
       {isPaymentModalOpen && (
         <RecordPaymentModal
           dialogRef={paymentDialogRef}
-          items={items}
+          items={paymentItems ?? []}
+          isLoadingItems={paymentItems === null && !paymentItemsError}
+          itemsError={paymentItemsError}
+          error={paymentError}
           paymentLinkedTransactions={paymentLinkedTransactions}
           paymentForm={paymentForm}
           onClose={closePaymentModal}
@@ -585,6 +632,7 @@ export function OwedPage() {
           onStartEdit={handleStartEdit}
           onSaveEdit={saveEditFromForm}
           onMarkPaid={handleMarkPaid}
+          onRecordPayment={openPaymentModal}
           onDelete={handleDelete}
           onFormChange={updateForm}
           onEditFormChange={updateEditForm}
