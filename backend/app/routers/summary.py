@@ -9,7 +9,7 @@ from app.repositories.investment_event_repository import (
 from app.repositories.summary_repository import SummaryRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.trip_savings_repository import TripSavingsRepository
-from app.schemas.summary import CategorySummaryResponse, MonthlySummary
+from app.schemas.summary import CategorySummaryResponse, DashboardFollowups, MonthlySummary
 from app.schemas.trip_savings import (
     TripSavingsAllocationRead,
     TripSavingsAllocationUpdate,
@@ -103,3 +103,13 @@ def get_category_summary(
         cashflow_type=cashflow_type,
         current_user=current_user,
     )
+
+
+@router.get("/followups", response_model=DashboardFollowups)
+def get_dashboard_followups(
+    year: int = Query(ge=2000, le=2100),
+    month: int = Query(ge=1, le=12),
+    service: SummaryService = Depends(get_summary_service),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    return service.get_dashboard_followups(year, month, current_user=current_user)

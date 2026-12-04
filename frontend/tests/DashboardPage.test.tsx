@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardPage } from '../src/pages/DashboardPage'
 
@@ -7,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   listTransactions: vi.fn(),
   getCategorySummary: vi.fn(),
   getMonthlySummary: vi.fn(),
+  getDashboardFollowups: vi.fn(),
   updateTripSavingsAllocation: vi.fn(),
   useAuth: vi.fn(),
   usePeriod: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock('../src/api/transactions', () => ({
 
 vi.mock('../src/api/summary', () => ({
   getCategorySummary: mocks.getCategorySummary,
+  getDashboardFollowups: mocks.getDashboardFollowups,
   getMonthlySummary: mocks.getMonthlySummary,
   updateTripSavingsAllocation: mocks.updateTripSavingsAllocation,
 }))
@@ -83,6 +86,12 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.listTransactions.mockReset()
     mocks.getCategorySummary.mockReset()
     mocks.getMonthlySummary.mockReset()
+    mocks.getDashboardFollowups.mockReset().mockResolvedValue({
+      uncategorised_in: 0,
+      uncategorised_out: 0,
+      outstanding_amount: '0.00',
+      outstanding_people: 0,
+    })
     mocks.useAuth.mockReset().mockReturnValue({
       accessToken: 'token',
       isAuthEnabled: true,
@@ -91,13 +100,33 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.usePeriod.mockReset().mockReturnValue({ year: 2026, month: 7 })
   })
 
+  it('distinguishes monthly review from all outstanding balances', async () => {
+    mocks.getMonthlySummary.mockResolvedValue(MONTHLY_SUMMARY)
+    mocks.getInvestmentMonthlyChange.mockResolvedValue(null)
+    mocks.getCategorySummary.mockResolvedValue({ items: [] })
+    mocks.listTransactions.mockResolvedValue([])
+    mocks.getDashboardFollowups.mockResolvedValue({
+      uncategorised_in: 1,
+      uncategorised_out: 0,
+      outstanding_amount: '42.00',
+      outstanding_people: 2,
+    })
+
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+
+    expect(await screen.findByRole('link', { name: /Categorise 1 transaction/i }))
+      .toHaveAttribute('href', '/transactions?direction=in&uncategorised=true')
+    expect(screen.getByRole('link', { name: /€42.00 owed to you/i }))
+      .toHaveAttribute('href', '/owed')
+  })
+
   it('shows a loading state before data arrives', async () => {
     mocks.getMonthlySummary.mockReturnValue(new Promise(() => {}))
     mocks.getInvestmentMonthlyChange.mockReturnValue(new Promise(() => {}))
     mocks.getCategorySummary.mockReturnValue(new Promise(() => {}))
     mocks.listTransactions.mockReturnValue(new Promise(() => {}))
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(await screen.findByText('Preparing dashboard')).toBeInTheDocument()
   })
@@ -111,14 +140,14 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(
       await screen.findByText('No recent spending found for this month.'),
     ).toBeInTheDocument()
   })
 
-  it('excludes fully owed expenses and caps the recent list at six', async () => {
+  it('excludes fully owed expenses and caps the recent list at three', async () => {
     mocks.getMonthlySummary.mockResolvedValue(MONTHLY_SUMMARY)
     mocks.getInvestmentMonthlyChange.mockResolvedValue({
       unrealised_monthly_change: '10.00',
@@ -142,10 +171,11 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
       makeExpense(8, 'Seventh eligible expense'),
     ])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(await screen.findByText('Partially owed expense')).toBeInTheDocument()
-    expect(screen.getByText('Personal expense five')).toBeInTheDocument()
+    expect(screen.getByText('Personal expense two')).toBeInTheDocument()
+    expect(screen.queryByText('Personal expense three')).not.toBeInTheDocument()
     expect(screen.queryByText('Fully owed expense')).not.toBeInTheDocument()
     expect(screen.queryByText('Seventh eligible expense')).not.toBeInTheDocument()
 
@@ -166,9 +196,9 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
-    expect((await screen.findAllByText('Available net')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Left this month')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('€450.00').length).toBeGreaterThan(0)
     expect(screen.getByText('Investment performance')).toBeInTheDocument()
     expect(screen.getByText('+€999.00')).toBeInTheDocument()
@@ -220,7 +250,7 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(await screen.findByText(expected)).toBeInTheDocument()
   })
@@ -243,13 +273,13 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(await screen.findByText('Cash flow unavailable')).toBeInTheDocument()
     expect(
       screen.getByText('Some investment funding is not fully reconciled.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('Unavailable until investment cash flow is known.')).toBeInTheDocument()
   })
 
   it('shows a full error when required data fails to load', async () => {
@@ -261,7 +291,7 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(await screen.findByText('Summary unavailable')).toBeInTheDocument()
   })
@@ -272,7 +302,7 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getCategorySummary.mockResolvedValue({ items: [] })
     mocks.listTransactions.mockResolvedValue([])
 
-    render(<DashboardPage greeting="Good morning" displayName="Francisco" />)
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
 
     expect(
       await screen.findByText(

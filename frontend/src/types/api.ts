@@ -440,6 +440,13 @@ export type CategoryTotal = {
   total: string
 }
 
+export type DashboardFollowups = {
+  uncategorised_in: number
+  uncategorised_out: number
+  outstanding_amount: string
+  outstanding_people: number
+}
+
 export type MonthlySummary = {
   month: string
   gross_money_in: string

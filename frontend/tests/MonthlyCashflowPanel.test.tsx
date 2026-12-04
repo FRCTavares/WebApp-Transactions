@@ -65,26 +65,16 @@ describe('MonthlyCashflowPanel', () => {
   it('shows the five monthly cash-flow figures in the required order', () => {
     renderPanel()
 
-    const bar = screen.getByRole('img')
-    expect(bar.querySelectorAll('span')).toHaveLength(4)
-    expect(bar).toHaveAccessibleName(
-      'Of €4,000.00 in, €2,400.00 spent, €800.00 invested, €50.00 trip savings, €750.00 available.',
-    )
-
     const labels = Array.from(
-      document.querySelectorAll('.cashflow-stat > span'),
+      document.querySelectorAll('.cashflow-stat dt'),
     ).map((element) => element.textContent)
 
-    expect(labels).toEqual([
-      'Income',
-      'Spent',
-      'Invested',
-      'Trip savings',
-      'Available net',
-    ])
+    expect(labels).toEqual(['Income', 'Spent', 'Invested', 'Trip savings'])
+    expect(screen.getByText('€750.00')).toBeInTheDocument()
+    expect(screen.getByText('-€2,400.00')).toBeInTheDocument()
   })
 
-  it('distinguishes the target from the actual monthly allocation', () => {
+  it('distinguishes the target from the actual monthly allocation', async () => {
     renderPanel({
       summary: {
         ...SUMMARY,
@@ -95,7 +85,8 @@ describe('MonthlyCashflowPanel', () => {
       },
     })
 
-    expect(screen.getByText('€80.00')).toBeInTheDocument()
+    expect(screen.getByText('-€80.00')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit trip savings' }))
     expect(
       screen.getByText(
         'Target €50.00 • month override • €30.00 above target',
@@ -109,7 +100,7 @@ describe('MonthlyCashflowPanel', () => {
 
     renderPanel({ onSaveTripSavings })
 
-    await user.click(screen.getByRole('button', { name: 'Edit month' }))
+    await user.click(screen.getByRole('button', { name: 'Edit trip savings' }))
 
     const input = screen.getByRole('spinbutton', {
       name: 'Trip savings for July 2026',
@@ -135,7 +126,7 @@ describe('MonthlyCashflowPanel', () => {
       onSaveTripSavings,
     })
 
-    await user.click(screen.getByRole('button', { name: 'Edit month' }))
+    await user.click(screen.getByRole('button', { name: 'Edit trip savings' }))
     await user.click(
       screen.getByRole('button', { name: 'Use normal default' }),
     )
@@ -155,11 +146,11 @@ describe('MonthlyCashflowPanel', () => {
 
     const headline = container.querySelector('.cashflow-headline') as HTMLElement
 
-    expect(within(headline).getByText('Available net')).toBeInTheDocument()
+    expect(within(headline).getByText('Left this month')).toBeInTheDocument()
     expect(within(headline).getByText('€750.00')).toBeInTheDocument()
     expect(
       within(headline).getByText(
-        'after spending, investing and trip savings',
+        'Based on recorded income and outflows',
       ),
     ).toBeInTheDocument()
   })
@@ -173,8 +164,9 @@ describe('MonthlyCashflowPanel', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows investment goal progress separately', () => {
+  it('shows investment goal progress separately', async () => {
     renderPanel()
+    await userEvent.click(screen.getByText('Investment details'))
 
     expect(screen.getByText('€200.00 to go')).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).toHaveAttribute(
@@ -195,7 +187,7 @@ describe('MonthlyCashflowPanel', () => {
     })
 
     expect(screen.getByText('Trip savings')).toBeInTheDocument()
-    expect(screen.getByText('€50.00')).toBeInTheDocument()
+    expect(screen.getByText('-€50.00')).toBeInTheDocument()
     expect(screen.getByText('Cash flow unavailable')).toBeInTheDocument()
     expect(
       screen.getByText(

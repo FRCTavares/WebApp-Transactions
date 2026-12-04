@@ -28,20 +28,6 @@ import {
   type Page,
 } from './routing/appRoutes'
 
-function getGreeting() {
-  const hour = new Date().getHours()
-
-  if (hour < 12) {
-    return 'Good morning'
-  }
-
-  if (hour < 18) {
-    return 'Good afternoon'
-  }
-
-  return 'Good evening'
-}
-
 function titleCaseName(value: string) {
   return value
     .split(/[.\s_-]+/)
@@ -105,7 +91,6 @@ function App() {
   const isOnline = useOnlineStatus()
   const displayName = getUserDisplayName(user)
   const profileAvatarUrl = getUserAvatarUrl(user)
-  const greeting = getGreeting()
 
   useEffect(() => {
     function handleSlowApiState(event: Event) {
@@ -286,7 +271,7 @@ function App() {
               </div>
             </section>
           )}
-          {page === 'dashboard' && <DashboardPage greeting={greeting} displayName={displayName} />}
+          {page === 'dashboard' && <DashboardPage />}
           {page === 'transactions' && <TransactionsPage key={JSON.stringify(new URLSearchParams(location.search).get('batch'))} />}
           {page === 'wealth' && <WealthPage onOpenInvestments={() => handlePageChange('investments')} />}
           {page === 'investments' && <InvestmentsPage />}
