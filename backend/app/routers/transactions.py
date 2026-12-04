@@ -18,7 +18,7 @@ from app.schemas.financial_command import (
     TransactionLinkedOwedDeletionCommand,
     TransactionLinkedOwedDeletionRead,
 )
-from app.schemas.transaction import TransactionCreate, TransactionRead, TransactionUpdate
+from app.schemas.transaction import BulkTransactionCategoryUpdate, TransactionCreate, TransactionRead, TransactionUpdate
 from app.services.financial_command_service import FinancialCommandService
 from app.services.owed_service import OwedService
 from app.services.transaction_service import TransactionService
@@ -114,6 +114,8 @@ def list_transactions(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     search: str | None = Query(default=None, min_length=1),
+    import_batch_id: int | None = Query(default=None, ge=1),
+    uncategorised_only: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     service: TransactionService = Depends(get_transaction_service),
@@ -128,6 +130,8 @@ def list_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        import_batch_id=import_batch_id,
+        uncategorised_only=uncategorised_only,
         limit=limit,
         offset=offset,
     )
@@ -148,6 +152,8 @@ def export_transactions(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     search: str | None = Query(default=None, min_length=1),
+    import_batch_id: int | None = Query(default=None, ge=1),
+    uncategorised_only: bool = Query(default=False),
     limit: int = Query(default=10000, ge=1, le=50000),
     offset: int = Query(default=0, ge=0),
     service: TransactionService = Depends(get_transaction_service),
@@ -162,6 +168,8 @@ def export_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        import_batch_id=import_batch_id,
+        uncategorised_only=uncategorised_only,
         limit=limit,
         offset=offset,
     )
@@ -176,6 +184,15 @@ def export_transactions(
         },
     )
 
+
+
+@router.post("/commands/bulk-category")
+def bulk_update_transaction_category(
+    payload: BulkTransactionCategoryUpdate,
+    service: TransactionService = Depends(get_transaction_service),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    return {"updated": service.bulk_update_category(payload, current_user=current_user)}
 
 
 @router.get("/uncategorised", response_model=list[TransactionRead])

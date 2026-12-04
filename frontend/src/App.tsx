@@ -287,7 +287,7 @@ function App() {
             </section>
           )}
           {page === 'dashboard' && <DashboardPage greeting={greeting} displayName={displayName} />}
-          {page === 'transactions' && <TransactionsPage />}
+          {page === 'transactions' && <TransactionsPage key={JSON.stringify(new URLSearchParams(location.search).get('batch'))} />}
           {page === 'wealth' && <WealthPage onOpenInvestments={() => handlePageChange('investments')} />}
           {page === 'investments' && <InvestmentsPage />}
           {page === 'owed' && <OwedPage />}

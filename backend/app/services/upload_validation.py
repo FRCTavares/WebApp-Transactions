@@ -25,14 +25,14 @@ class ValidatedUpload:
 
 STANDARD_UPLOAD_POLICIES = {
     "activobank": UploadPolicy(
-        allowed_extensions=frozenset({".xlsx"}),
+        allowed_extensions=frozenset({".xlsx", ".pdf"}),
         max_bytes=ACTIVOBANK_UPLOAD_MAX_BYTES,
-        description="ActivoBank XLSX",
+        description="ActivoBank XLSX or PDF",
     ),
     "revolut": UploadPolicy(
-        allowed_extensions=frozenset({".csv"}),
+        allowed_extensions=frozenset({".csv", ".pdf"}),
         max_bytes=CSV_UPLOAD_MAX_BYTES,
-        description="Revolut CSV",
+        description="Revolut CSV or PDF",
     ),
     "trading212": UploadPolicy(
         allowed_extensions=frozenset({".csv"}),

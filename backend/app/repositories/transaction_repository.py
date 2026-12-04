@@ -52,6 +52,7 @@ class TransactionRepository:
         uncategorised_only: bool = False,
         *,
         user_id: str,
+        import_batch_id: int | None = None,
     ) -> list[Transaction]:
         statement = (
             select(Transaction)
@@ -59,11 +60,14 @@ class TransactionRepository:
             .order_by(Transaction.date.desc(), Transaction.id.desc())
         )
 
+        if import_batch_id is not None:
+            statement = statement.where(Transaction.import_batch_id == import_batch_id)
+
         if direction is not None:
             statement = statement.where(Transaction.direction == direction)
 
         if uncategorised_only:
-            statement = statement.where(Transaction.category.is_(None))
+            statement = statement.where(or_(Transaction.category.is_(None), func.trim(Transaction.category) == ""))
         elif category is not None:
             statement = statement.where(Transaction.category == category)
 
@@ -314,6 +318,7 @@ class TransactionRepository:
         import_batch_id: int,
         *,
         user_id: str,
+        commit: bool = True,
     ) -> int:
         statement = (
             sqlalchemy_delete(Transaction)
@@ -321,7 +326,8 @@ class TransactionRepository:
             .where(Transaction.import_batch_id == import_batch_id)
         )
         result = self.db.execute(statement)
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
         return result.rowcount or 0
 

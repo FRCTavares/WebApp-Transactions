@@ -2,16 +2,24 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 
 from app.auth.current_user import CurrentUser
 from app.models.owed_item import OwedItem
 from app.models.owed_payment import OwedPayment
 from app.models.transaction import Transaction
+from app.repositories.import_batch_repository import ImportBatchRepository
 from app.repositories.transaction_category_repository import (
     TransactionCategoryRepository,
 )
 from app.repositories.transaction_repository import TransactionRepository
-from app.schemas.transaction import TransactionCreate, TransactionRead, TransactionUpdate
+from app.schemas.transaction import (
+    BulkTransactionCategoryUpdate,
+    TransactionCreate,
+    TransactionRead,
+    TransactionUpdate,
+    default_cashflow_type,
+)
 
 
 class TransactionService:
@@ -56,8 +64,19 @@ class TransactionService:
         offset: int = 0,
         *,
         current_user: CurrentUser,
+        import_batch_id: int | None = None,
+        uncategorised_only: bool = False,
     ) -> list[TransactionRead]:
+        if import_batch_id is not None and ImportBatchRepository(self.repository.db).get_by_id(
+            import_batch_id, user_id=current_user.id,
+        ) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Import batch not found",
+            )
+
         transactions = self.repository.list(
+            import_batch_id=import_batch_id,
+            uncategorised_only=uncategorised_only,
             direction=direction,
             category=category,
             source=source,
@@ -150,6 +169,49 @@ class TransactionService:
             owed_items_by_transaction_id.get(transaction.id),
             owed_payments_by_transaction_id.get(transaction.id),
         )
+
+    def bulk_update_category(
+        self,
+        payload: BulkTransactionCategoryUpdate,
+        *,
+        current_user: CurrentUser,
+    ) -> int:
+        category = payload.category.strip()
+        if not category:
+            raise HTTPException(status_code=422, detail="Choose a category")
+
+        db = self.repository.db
+        transaction_ids = set(payload.transaction_ids)
+        transactions = db.scalars(
+            select(Transaction)
+            .where(
+                Transaction.user_id == current_user.id,
+                Transaction.import_batch_id == payload.import_batch_id,
+                Transaction.id.in_(transaction_ids),
+            )
+            .order_by(Transaction.id)
+            .with_for_update()
+        ).all()
+        if len(transactions) != len(transaction_ids):
+            raise HTTPException(status_code=404, detail="A selected transaction is no longer in this import")
+
+        for direction, cashflow_type in {
+            (row.direction, row.cashflow_type or default_cashflow_type(row.direction))
+            for row in transactions
+        }:
+            self.validate_category(
+                category, direction=direction, cashflow_type=cashflow_type,
+                current_user=current_user,
+            )
+
+        try:
+            for row in transactions:
+                row.category = category
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return len(transactions)
 
     def update_transaction(
         self,

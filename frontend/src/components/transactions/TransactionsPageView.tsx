@@ -1,4 +1,5 @@
 import type { FormEvent } from "react"
+import { Link } from "react-router"
 import { Download, Plus } from 'lucide-react'
 import { StatusMessage } from "../StatusMessage"
 import { GlobalPeriodSelector } from "../GlobalPeriodSelector"
@@ -17,6 +18,7 @@ import {
 } from "../TransactionTable"
 import type {
   Direction,
+  ImportBatch,
   OwedItem,
   Transaction,
   TransactionCategory,
@@ -38,6 +40,24 @@ export type TransactionsPageViewProps = {
   message: string | null
   dataWarning: string | null
   isTransactionsLoading: boolean
+  isBatchReview: boolean
+  batch: ImportBatch | null
+  bulkReview?: {
+    onlyUncategorised: boolean
+    onToggleUncategorised: (checked: boolean) => void
+    selectedIds: number[]
+    onToggleSelection: (id: number) => void
+    onClear: () => void
+    category: string
+    onCategoryChange: (value: string) => void
+    options: string[]
+    busy: boolean
+    error: string | null
+    onSave: () => void
+  }
+  batchPage: number
+  hasNextBatchPage: boolean
+  onBatchPageChange: (page: number) => void
   filters: TransactionFilterState
   categoryOptions: TransactionCategory[]
   form: TransactionFormState
@@ -135,7 +155,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
   return (
     <section className={`app-page transactions-page transactions-page-${props.direction}`}>
       <PageHeader
-        title={props.direction === 'in' ? 'Money In' : 'Money Out'}
+        title={props.isBatchReview ? "Review imported transactions" : props.direction === 'in' ? 'Money In' : 'Money Out'}
         meta={
           <SegmentedControl
             label="Transaction direction"
@@ -150,17 +170,18 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
         }
         actions={
           <>
-            <GlobalPeriodSelector />
+            {!props.isBatchReview && <GlobalPeriodSelector />}
             <span className="desktop-only">
               <Button
                 type="button"
                 iconLeft={Download}
                 onClick={props.onExportCsv}
+                disabled={props.isBatchReview && (props.isTransactionsLoading || Boolean(props.error))}
               >
                 Export CSV
               </Button>
             </span>
-            <Button
+            {!props.isBatchReview && <Button
               type="button"
               variant="primary"
               iconLeft={props.isCreateFormOpen ? undefined : Plus}
@@ -174,11 +195,21 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
               }}
             >
               {props.isCreateFormOpen ? 'Close' : 'Add'}
-            </Button>
+            </Button>}
           </>
         }
       />
       <StatusMessage error={props.error} message={props.message} />
+      {props.isBatchReview && (
+        <div className="panel-card">
+          {props.batch && <strong>{props.batch.filename}</strong>}
+          <p>All statement dates are included. Use filters to narrow the results.</p>
+          <div className="action-group">
+            <Link className="ui-button ui-button-secondary ui-button-sm" to="/import?view=history">Back to import history</Link>
+            <Link className="ui-button ui-button-ghost ui-button-sm" to="/transactions">Exit batch review</Link>
+          </div>
+        </div>
+      )}
 
       {props.dataWarning && (
         <p className="status status-info" role="status">
@@ -188,11 +219,51 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
 
       <TransactionFilters
         direction={props.direction}
+        isBatchReview={props.isBatchReview}
+        onlyUncategorised={props.bulkReview?.onlyUncategorised}
         filters={props.filters}
         categoryOptions={props.categoryOptions}
         onChange={props.onFilterChange}
         onClear={props.onClearFilters}
       />
+      {props.bulkReview && !props.error && (
+        <section className="panel-card transaction-bulk-review" aria-label="Bulk categorisation">
+          <label className="checkbox-label">
+            <input type="checkbox" checked={props.bulkReview.onlyUncategorised}
+              disabled={props.bulkReview.busy}
+              onChange={(event) => props.bulkReview?.onToggleUncategorised(event.target.checked)}
+            />
+            Uncategorised only
+          </label>
+          {props.bulkReview.selectedIds.length > 0 && (
+            <>
+              <p role="status"><strong>{props.bulkReview.selectedIds.length} selected</strong></p>
+              <div className="action-group">
+                <label>
+                  <span>Category for selected transactions</span>
+                  <select value={props.bulkReview.category} disabled={props.bulkReview.busy}
+                    onChange={(event) => props.bulkReview?.onCategoryChange(event.target.value)}
+                  >
+                    <option value="">Choose category</option>
+                    {props.bulkReview.options.map((category) => <option key={category}>{category}</option>)}
+                  </select>
+                </label>
+                <Button variant="primary" loading={props.bulkReview.busy}
+                  disabled={!props.bulkReview.category} onClick={props.bulkReview.onSave}
+                >
+                  Apply category
+                </Button>
+                <Button variant="ghost" disabled={props.bulkReview.busy} onClick={props.bulkReview.onClear}>
+                  Clear selection
+                </Button>
+              </div>
+              {props.bulkReview.options.length === 0 && <p className="muted small">No active category is compatible with every selected transaction.</p>}
+              {props.bulkReview.error && <p className="status status-error" role="alert">{props.bulkReview.error}</p>}
+            </>
+          )}
+        </section>
+      )}
+
       {props.isCreateFormOpen ? (
         <TransactionForm
           title={`Add ${props.direction === 'in' ? 'Money In' : 'Money Out'}`}
@@ -244,11 +315,27 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
       ) : (
         <TransactionTable
           transactions={props.transactions}
+          selection={props.bulkReview && {
+            ids: props.bulkReview.selectedIds,
+            toggle: props.bulkReview.onToggleSelection,
+            disabled: props.bulkReview.busy,
+          }}
           onEdit={props.onStartEdit}
           onDelete={props.onDelete}
           onMarkOwed={props.direction === 'out' ? props.onMarkOwed : undefined}
           categoryOptions={props.categoryOptions}
         />
+      )}
+      {props.isBatchReview && !props.error && (props.batchPage > 0 || props.hasNextBatchPage) && (
+        <nav className="action-group" aria-label="Imported transaction pages">
+          <Button disabled={props.isTransactionsLoading || props.batchPage === 0} onClick={() => props.onBatchPageChange(props.batchPage - 1)}>
+            Previous page
+          </Button>
+          <span>Page {props.batchPage + 1}</span>
+          <Button disabled={props.isTransactionsLoading || !props.hasNextBatchPage} onClick={() => props.onBatchPageChange(props.batchPage + 1)}>
+            Next page
+          </Button>
+        </nav>
       )}
       {props.editingTransaction && (
         <TransactionEditDialog

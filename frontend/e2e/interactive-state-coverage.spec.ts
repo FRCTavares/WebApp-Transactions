@@ -357,9 +357,7 @@ for (const combo of REDUCED_MATRIX) {
 
 /**
  * Import: previewing an uploaded file opens the preview summary. Same flow
- * as e2e/import.spec.ts, verified against
- * frontend/src/pages/ImportPage.tsx:417-421
- * (`{preview && (<section ...><h2>Preview summary</h2>`).
+ * as e2e/import.spec.ts.
  */
 for (const combo of REDUCED_MATRIX) {
   test(
@@ -381,7 +379,7 @@ for (const combo of REDUCED_MATRIX) {
 
       await page.getByRole('button', { name: 'Preview file' }).click()
 
-      await expect(page.getByRole('heading', { name: 'Preview summary' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Review statement' })).toBeVisible()
 
       await assertNoHorizontalOverflow(page, 'on /import with the preview summary open')
 

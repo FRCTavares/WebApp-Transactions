@@ -31,6 +31,7 @@ type TransactionTableProps = {
   onDelete?: (transaction: TransactionTableRow) => void
   onMarkOwed?: (transaction: TransactionTableRow) => void
   categoryOptions?: TransactionCategory[]
+  selection?: { ids: number[]; toggle: (id: number) => void; disabled: boolean }
 }
 
 function isKnownCategory(
@@ -185,10 +186,23 @@ export function TransactionTable({
   onDelete,
   onMarkOwed,
   categoryOptions,
+  selection,
 }: TransactionTableProps) {
   const [sortField, setSortField] = useState<SortField | null>(null)
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
   const showActions = Boolean(onEdit || onDelete || onMarkOwed || createRow || editRow)
+
+  function selectionBox(transaction: TransactionTableRow) {
+    return selection && (
+      <input
+        type="checkbox"
+        aria-label={`Select ${transaction.description}`}
+        checked={selection.ids.includes(transaction.id)}
+        disabled={selection.disabled}
+        onChange={() => selection.toggle(transaction.id)}
+      />
+    )
+  }
 
   function toggleSort(nextSortField: SortField) {
     if (sortField === nextSortField) {
@@ -261,6 +275,7 @@ export function TransactionTable({
                   key={transaction.is_grouped ? `mobile-grouped-${transaction.dedupe_hash}` : `mobile-${transaction.id}`}
                   className={getMobileCardClassName(transaction)}
                 >
+                {selectionBox(transaction)}
                 <div className="transaction-mobile-card-main">
                   <div>
                     <strong>{transaction.description}</strong>
@@ -377,6 +392,7 @@ export function TransactionTable({
         <table>
         <thead>
           <tr>
+            {selection && <th scope="col">Select</th>}
             <th aria-sort={getAriaSort('date')}>
               <button
                 type="button"
@@ -409,7 +425,7 @@ export function TransactionTable({
 
           {transactions.length === 0 && !createRow && (
             <tr>
-              <td colSpan={showActions ? 7 : 6}>
+              <td colSpan={(showActions ? 7 : 6) + Number(Boolean(selection))}>
                 <EmptyState
                   size="sm"
                   icon={Receipt}
@@ -433,6 +449,7 @@ export function TransactionTable({
                 key={transaction.is_grouped ? `grouped-${transaction.dedupe_hash}` : transaction.id}
                 className={getDesktopRowClassName(transaction)}
               >
+                {selection && <td>{selectionBox(transaction)}</td>}
                 <td>{formatDate(transaction.date)}</td>
                 <td>
                   <div className="transaction-description-line">

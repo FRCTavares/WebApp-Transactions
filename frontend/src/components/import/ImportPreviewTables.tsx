@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   ImportInvalidRow,
   ImportPreviewInvestmentEvent,
@@ -6,7 +7,7 @@ import type {
 } from '../../types/api'
 import { formatDate, formatMoney } from '../../utils/format'
 import { formatFxStatus } from '../../utils/importPreview'
-import { Badge } from '../ui'
+import { Badge, Button } from '../ui'
 import {
   formatDirection,
   getDirectionTone,
@@ -15,9 +16,7 @@ import {
 
 /**
  * Read-only preview/history tables used by `ImportPage`. Split out of
- * `ImportPage.tsx` (which was approaching the project's 1,000-line hard
- * limit) — these are pure presentational components with no state of
- * their own.
+ * `ImportPage.tsx` to keep the preview and history views manageable.
  */
 
 export function PreviewTransactionsTable({
@@ -27,6 +26,7 @@ export function PreviewTransactionsTable({
   title: string
   transactions: ImportPreviewTransaction[]
 }) {
+  const [limit, setLimit] = useState(50)
   if (transactions.length === 0) {
     return null
   }
@@ -51,19 +51,21 @@ export function PreviewTransactionsTable({
             </tr>
           </thead>
           <tbody>
-            {transactions.slice(0, 50).map((transaction) => (
+            {transactions.slice(0, limit).map((transaction) => (
               <tr key={`${transaction.row_number}-${transaction.dedupe_hash}`}>
                 <td>{transaction.row_number}</td>
                 <td>{transaction.date}</td>
                 <td>
                   <div>{transaction.description}</div>
-                  <div className="muted small">{transaction.raw_description}</div>
+                  {transaction.raw_description !== transaction.description && (
+                    <div className="muted small">{transaction.raw_description}</div>
+                  )}
                 </td>
                 <td>
                   {transaction.category ? (
                     <Badge>{transaction.category}</Badge>
                   ) : (
-                    <span className="muted">-</span>
+                    <span className="muted">Uncategorised</span>
                   )}
                 </td>
                 <td>
@@ -86,6 +88,7 @@ export function PreviewTransactionsTable({
           </tbody>
         </table>
       </div>
+      {limit < transactions.length && <Button onClick={() => setLimit(limit + 50)}>Show more transactions</Button>}
     </section>
   )
 }
@@ -97,6 +100,7 @@ export function PreviewInvestmentEventsTable({
   title: string
   events: ImportPreviewInvestmentEvent[]
 }) {
+  const [limit, setLimit] = useState(50)
   if (events.length === 0) {
     return null
   }
@@ -120,7 +124,7 @@ export function PreviewInvestmentEventsTable({
             </tr>
           </thead>
           <tbody>
-            {events.slice(0, 50).map((event) => (
+            {events.slice(0, limit).map((event) => (
               <tr key={`${event.row_number}-${event.dedupe_hash}`}>
                 <td>{event.row_number}</td>
                 <td>{event.date}</td>
@@ -129,7 +133,9 @@ export function PreviewInvestmentEventsTable({
                 </td>
                 <td>
                   <div>{event.description}</div>
-                  <div className="muted small">{event.raw_description}</div>
+                  {event.raw_description !== event.description && (
+                    <div className="muted small">{event.raw_description}</div>
+                  )}
                 </td>
                 <td>
                   {event.fx_rate_source === 'pending' ? (
@@ -147,9 +153,7 @@ export function PreviewInvestmentEventsTable({
         </table>
       </div>
 
-      {events.length > 50 && (
-        <p className="muted small">Showing first 50 of {events.length} investment events.</p>
-      )}
+      {limit < events.length && <Button onClick={() => setLimit(limit + 50)}>Show more investment events</Button>}
     </section>
   )
 }

@@ -233,6 +233,7 @@ class InvestmentEventRepository:
         import_batch_id: int,
         *,
         user_id: str,
+        commit: bool = True,
     ) -> int:
         statement = (
             sqlalchemy_delete(InvestmentEvent)
@@ -240,7 +241,8 @@ class InvestmentEventRepository:
             .where(InvestmentEvent.import_batch_id == import_batch_id)
         )
         result = self.db.execute(statement)
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
         return result.rowcount or 0
 

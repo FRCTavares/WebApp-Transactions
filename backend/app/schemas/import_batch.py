@@ -16,6 +16,14 @@ class ImportBatchRead(BaseModel):
     status: str
 
 
+class ImportBatchRollbackPreview(BaseModel):
+    transactions: int
+    investment_events: int
+    owed_items: int
+    wealth_snapshots: int
+    blockers: list[str]
+
+
 class ImportBatchDeleteResponse(BaseModel):
     import_batch_id: int
     source: str

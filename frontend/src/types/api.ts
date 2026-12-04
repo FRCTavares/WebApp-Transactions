@@ -47,6 +47,8 @@ export type Transaction = {
 }
 
 export type TransactionFilters = {
+  import_batch_id?: number
+  uncategorised_only?: boolean
   direction?: Direction
   cashflow_type?: CashflowType
   category?: string
@@ -495,6 +497,20 @@ export type CategorySummaryResponse = {
   items: CategorySummaryItem[]
 }
 
+export type ImportCommitResponse = {
+  import_batch_id: number
+  transactions_inserted: number
+  investment_events_inserted: number
+  owed_items_inserted?: number
+}
+
+export type ImportTransactionEdit = {
+  row_number: number
+  description: string
+  category: string | null
+  owed: { person: string; amount: string }[]
+}
+
 export type ImportPreviewTransaction = {
   row_number: number
   date: string
@@ -515,6 +531,7 @@ export type ImportPreviewTransaction = {
   dedupe_hash: string
   is_duplicate: boolean
   category: string | null
+  source_page?: number | null
 }
 
 export type ImportPreviewInvestmentEvent = {
@@ -575,6 +592,14 @@ export type ImportBatch = {
   rows_inserted: number
   rows_skipped: number
   status: string
+}
+
+export type ImportBatchRollbackPreview = {
+  transactions: number
+  investment_events: number
+  owed_items: number
+  wealth_snapshots: number
+  blockers: string[]
 }
 
 export type DescriptionRule = {

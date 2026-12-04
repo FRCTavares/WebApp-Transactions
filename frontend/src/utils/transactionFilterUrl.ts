@@ -45,3 +45,15 @@ export function buildTransactionFilterUrl(
   if (filters.showFullyOwed) params.set('fully_owed', 'true')
   return params
 }
+
+export function getImportBatchId(value: string | null) {
+  if (value === null || !/^[1-9]\d*$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) ? id : null
+}
+
+export function getImportBatchReviewPath(batchId: number, direction: Direction = 'out') {
+  const params = new URLSearchParams({ batch: String(batchId) })
+  if (direction === 'in') params.set('direction', direction)
+  return `/transactions?${params}`
+}

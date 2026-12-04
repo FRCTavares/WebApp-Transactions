@@ -1,12 +1,15 @@
 import json
+from decimal import Decimal, ROUND_HALF_UP
 from zipfile import BadZipFile
 
 from fastapi import HTTPException, status
 from openpyxl.utils.exceptions import InvalidFileException
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.current_user import CurrentUser
 from app.importers.activobank import ActivoBankImporter
+from app.importers.bank_pdf import read_bank_pdf
 from app.importers.base import (
     ImportParseResult,
     NormalisedInvestmentEvent,
@@ -16,7 +19,11 @@ from app.importers.revolut import RevolutImporter
 from app.importers.trading212 import Trading212Importer
 from app.models.import_batch import ImportBatch
 from app.models.investment_event import InvestmentEvent
+from app.models.owed_item import OwedItem
+from app.models.owed_payment import OwedPayment, OwedPaymentAllocation
 from app.models.transaction import Transaction
+from app.models.wealth_snapshot import WealthSnapshot
+from app.schemas.import_batch import ImportBatchRollbackPreview
 from app.repositories.import_batch_repository import ImportBatchRepository
 from app.repositories.investment_event_repository import InvestmentEventRepository
 from app.repositories.owed_repository import OwedRepository
@@ -27,8 +34,12 @@ from app.schemas.import_preview import (
     ImportPreviewInvestmentEvent,
     ImportPreviewResponse,
     ImportPreviewTransaction,
+    ImportTransactionEdit,
 )
+from app.schemas.owed_item import OwedItemCreate
 from app.services.dedupe_service import DedupeService
+from app.services.owed_service import OwedService
+from app.services.transaction_service import TransactionService
 from app.services.import_fx_resolution_service import (
     ImportFxResolutionService,
 )
@@ -131,42 +142,116 @@ class ImportService:
             user_id=current_user.id,
         )
 
+    def preview_import_batch_rollback(
+        self, import_batch_id: int, *, current_user: CurrentUser,
+    ) -> ImportBatchRollbackPreview:
+        self.get_import_batch(import_batch_id, current_user=current_user)
+        db = self.transaction_repository.db
+
+        def batch_rows(model):
+            return select(model.id).where(
+                model.import_batch_id == import_batch_id, model.user_id == current_user.id,
+            )
+
+        def count(model):
+            return db.scalar(select(func.count()).select_from(batch_rows(model).subquery())) or 0
+
+        transactions = batch_rows(Transaction)
+        owed_items = batch_rows(OwedItem)
+        blockers = []
+        if db.scalar(select(OwedPayment.id).where(
+            OwedPayment.linked_transaction_id.in_(transactions),
+        ).limit(1)) is not None or db.scalar(select(OwedPaymentAllocation.id).where(
+            OwedPaymentAllocation.owed_item_id.in_(owed_items),
+        ).limit(1)) is not None:
+            blockers.append("This import has linked repayments. Resolve those links before rolling it back.")
+
+        if db.scalar(select(OwedItem.id).where(
+            OwedItem.id.in_(owed_items),
+            OwedItem.amount_paid > 0,
+            OwedItem.source.in_(("revolut", "activobank", "trading212")),
+        ).limit(1)) is not None:
+            blockers.append("This import includes owed items recorded as paid.")
+
+        if db.scalar(select(OwedItem.id).where(
+            OwedItem.linked_transaction_id.in_(transactions),
+            OwedItem.id.not_in(owed_items),
+        ).limit(1)) is not None:
+            blockers.append("Transactions in this import are linked to owed items outside the batch.")
+
+        if db.scalar(select(InvestmentEvent.id).where(
+            or_(InvestmentEvent.transaction_id.in_(transactions),
+                InvestmentEvent.matched_transaction_id.in_(transactions)),
+            InvestmentEvent.id.not_in(batch_rows(InvestmentEvent)),
+        ).limit(1)) is not None:
+            blockers.append("Transactions in this import are linked to investment events outside the batch.")
+
+        return ImportBatchRollbackPreview(
+            transactions=count(Transaction),
+            investment_events=count(InvestmentEvent),
+            owed_items=count(OwedItem),
+            wealth_snapshots=count(WealthSnapshot),
+            blockers=blockers,
+        )
+
     def delete_import_batch(
         self,
         import_batch_id: int,
         *,
         current_user: CurrentUser,
+        expected_total: int | None = None,
     ) -> dict[str, int | str]:
-        import_batch = self.get_import_batch(import_batch_id, current_user=current_user)
-
-        deleted_investment_events = 0
-        deleted_owed_items = 0
-        deleted_wealth_snapshots = 0
-
-        if self.investment_event_repository is not None:
-            deleted_investment_events = (
-                self.investment_event_repository.delete_by_import_batch(
-                    import_batch_id=import_batch_id,
-                    user_id=current_user.id,
-                )
-            )
-
-        if self.owed_repository is not None:
-            deleted_owed_items = self.owed_repository.delete_by_import_batch(
-                import_batch_id=import_batch_id,
-                user_id=current_user.id,
-            )
-
-        if self.wealth_repository is not None:
-            deleted_wealth_snapshots = self.wealth_repository.delete_snapshots_by_import_batch(
-                import_batch_id,
-                user_id=current_user.id,
-            )
-
-        deleted_transactions = self.transaction_repository.delete_by_import_batch(
-            import_batch_id=import_batch_id,
-            user_id=current_user.id,
+        db = self.transaction_repository.db
+        user_id = current_user.id
+        import_batch = db.scalar(
+            select(ImportBatch).where(
+                ImportBatch.id == import_batch_id, ImportBatch.user_id == user_id,
+            ).with_for_update()
         )
+        if import_batch is None:
+            raise HTTPException(status_code=404, detail="Import batch not found")
+
+        db.scalars(
+            select(Transaction.id).where(
+                Transaction.import_batch_id == import_batch_id, Transaction.user_id == user_id,
+            ).order_by(Transaction.id).with_for_update()
+        ).all()
+        impact = self.preview_import_batch_rollback(import_batch_id, current_user=current_user)
+        if impact.blockers:
+            raise HTTPException(status_code=409, detail=" ".join(impact.blockers))
+        if expected_total is not None and expected_total != (
+            impact.transactions + impact.investment_events + impact.owed_items + impact.wealth_snapshots
+        ):
+            raise HTTPException(status_code=409, detail="The import changed. Review the rollback again.")
+
+        source = import_batch.source
+        filename = import_batch.filename
+        try:
+            deleted_investment_events = self.investment_event_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.investment_event_repository is not None else 0
+            deleted_owed_items = self.owed_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.owed_repository is not None else 0
+            deleted_wealth_snapshots = self.wealth_repository.delete_snapshots_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            ) if self.wealth_repository is not None else 0
+            deleted_transactions = self.transaction_repository.delete_by_import_batch(
+                import_batch_id, user_id=user_id, commit=False,
+            )
+            if expected_total is not None and expected_total != (
+                deleted_transactions + deleted_investment_events + deleted_owed_items + deleted_wealth_snapshots
+            ):
+                raise HTTPException(status_code=409, detail="The import changed. Review the rollback again.")
+            self.import_batch_repository.delete(import_batch)
+        except IntegrityError as error:
+            db.rollback()
+            raise HTTPException(
+                status_code=409, detail="This import has linked records and could not be rolled back.",
+            ) from error
+        except Exception:
+            db.rollback()
+            raise
 
         deleted_total = (
             deleted_transactions
@@ -174,11 +259,6 @@ class ImportService:
             + deleted_owed_items
             + deleted_wealth_snapshots
         )
-
-        source = import_batch.source
-        filename = import_batch.filename
-
-        self.import_batch_repository.delete(import_batch)
 
         return {
             "import_batch_id": import_batch_id,
@@ -255,6 +335,7 @@ class ImportService:
         filename: str,
         *,
         current_user: CurrentUser,
+        edits: list[ImportTransactionEdit] | None = None,
     ) -> dict[str, int | str]:
         if self.preview_binding_service is None:
             raise RuntimeError(
@@ -284,12 +365,17 @@ class ImportService:
             resolved_payload=self._serialize_resolved_preview(preview),
         )
 
-        return self._commit_preview(
-            source=source,
-            filename=filename,
-            preview=preview,
-            current_user=current_user,
-        )
+        try:
+            return self._commit_preview(
+                source=source,
+                filename=filename,
+                preview=preview,
+                current_user=current_user,
+                edits=edits,
+            )
+        except Exception:
+            self.import_batch_repository.db.rollback()
+            raise
 
     def commit_import(
         self,
@@ -319,6 +405,12 @@ class ImportService:
         filename: str,
     ) -> ImportParseResult:
         source = source.strip().lower()
+
+        if source in {"revolut", "activobank"} and filename.lower().endswith(".pdf"):
+            try:
+                return read_bank_pdf(file_content, source)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from error
 
         if source == "activobank":
             transactions = self._parse_activobank_file(
@@ -504,8 +596,21 @@ class ImportService:
         preview: ImportPreviewResponse,
         *,
         current_user: CurrentUser,
+        edits: list[ImportTransactionEdit] | None = None,
     ) -> dict[str, int | str]:
         self._raise_for_pending_fx(preview)
+
+        row_edits = self._validate_transaction_edits(preview, edits or [], current_user)
+        if row_edits:
+            preview = preview.model_copy(update={
+                "transactions": [
+                    row.model_copy(update={
+                        "description": row_edits[row.row_number].description,
+                        "category": row_edits[row.row_number].category,
+                    }) if row.row_number in row_edits else row
+                    for row in preview.transactions
+                ],
+            })
 
         rows_skipped = preview.rows_duplicates + preview.rows_invalid
         rows_inserted = len(
@@ -559,6 +664,10 @@ class ImportService:
                     commit=False,
                 )
 
+            owed_count = self._insert_imported_shares(
+                preview, transactions_to_insert, row_edits, current_user,
+            )
+
             if (
                 investment_events_to_insert
                 and self.investment_event_repository is not None
@@ -588,7 +697,79 @@ class ImportService:
             "rows_skipped": rows_skipped,
             "transactions_inserted": len(transactions_to_insert),
             "investment_events_inserted": len(investment_events_to_insert),
+            **({"owed_items_inserted": owed_count} if owed_count else {}),
         }
+
+    def _validate_transaction_edits(
+        self,
+        preview: ImportPreviewResponse,
+        edits: list[ImportTransactionEdit],
+        current_user: CurrentUser,
+    ) -> dict[int, ImportTransactionEdit]:
+        if not edits:
+            return {}
+
+        rows = {row.row_number: row for row in preview.transactions if not row.is_duplicate}
+        transaction_service = TransactionService(self.transaction_repository)
+        by_number: dict[int, ImportTransactionEdit] = {}
+        for edit in edits:
+            row = rows.get(edit.row_number)
+            if row is None or edit.row_number in by_number:
+                raise HTTPException(422, "Each edit must refer to one new transaction.")
+            transaction_service.validate_category(
+                edit.category,
+                direction=row.direction,
+                cashflow_type=row.cashflow_type,
+                current_user=current_user,
+                current_value=row.category,
+            )
+            if edit.owed:
+                if row.direction != "out" or row.cashflow_type != "expense" or row.currency != "EUR":
+                    raise HTTPException(422, "Only EUR expenses can be split.")
+                if sum(share.amount for share in edit.owed) > row.amount:
+                    raise HTTPException(422, "Owed shares exceed the expense amount.")
+                if len({share.person.casefold() for share in edit.owed}) != len(edit.owed):
+                    raise HTTPException(422, "Use each person only once per expense.")
+            by_number[edit.row_number] = edit.model_copy(update={"category": edit.category or None})
+        return by_number
+
+    def _insert_imported_shares(
+        self,
+        preview: ImportPreviewResponse,
+        transactions: list[Transaction],
+        edits: dict[int, ImportTransactionEdit],
+        current_user: CurrentUser,
+    ) -> int:
+        if not any(edit.owed for edit in edits.values()):
+            return 0
+        if self.owed_repository is None:
+            raise RuntimeError("Import owed repository is not configured")
+
+        owed_service = OwedService(self.owed_repository, self.transaction_repository)
+        count = 0
+        for row, transaction in zip(
+            (row for row in preview.transactions if not row.is_duplicate),
+            transactions,
+            strict=True,
+        ):
+            edit = edits.get(row.row_number)
+            if not edit:
+                continue
+            for share in edit.owed:
+                owed_service.create_owed_item(
+                    OwedItemCreate(
+                        person=share.person,
+                        reason=transaction.description,
+                        amount_total=share.amount,
+                        source=transaction.source,
+                        linked_transaction_id=transaction.id,
+                        import_batch_id=transaction.import_batch_id,
+                    ),
+                    current_user=current_user,
+                    commit=False,
+                )
+                count += 1
+        return count
 
     def _resolve_pending_fx(
         self,
@@ -743,14 +924,20 @@ class ImportService:
             )
             or dedupe_hash in seen_hashes
         )
-        category = None
+        amount = transaction.amount
+        currency = transaction.currency
+        if transaction.source_page is not None and currency != "EUR" and transaction.fx_rate_to_eur:
+            amount = (amount * transaction.fx_rate_to_eur).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if amount <= 0:
+                raise ValueError(f"Page {transaction.source_page}: converted EUR amount rounds to zero.")
+            currency = "EUR"
 
         return ImportPreviewTransaction(
             row_number=row_number,
             date=transaction.date,
             raw_description=transaction.raw_description,
             description=transaction.description,
-            amount=transaction.amount,
+            amount=amount,
             original_amount=transaction.original_amount,
             original_currency=transaction.original_currency,
             fx_rate_to_eur=transaction.fx_rate_to_eur,
@@ -759,12 +946,12 @@ class ImportService:
             cashflow_type=self._get_cashflow_type(transaction),
             source=transaction.source,
             account=transaction.account,
-            currency=transaction.currency,
+            currency=currency,
             external_id=transaction.external_id,
             notes=transaction.notes,
             dedupe_hash=dedupe_hash,
             is_duplicate=is_duplicate,
-            category=category,
+            source_page=transaction.source_page,
         )
 
     def _build_preview_investment_event(
