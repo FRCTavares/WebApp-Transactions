@@ -40,11 +40,14 @@ def read_bank_pdf(file_content: bytes, source: str) -> ImportParseResult:
         if len(reader.pages) > MAX_PDF_PAGES:
             raise ValueError(f"PDF statements can contain at most {MAX_PDF_PAGES} pages.")
         pages = []
-        for page in reader.pages:
+        for number, page in enumerate(reader.pages, 1):
             contents = page.get_contents()
             if contents is not None and len(contents.get_data()) > MAX_PAGE_CONTENT:
                 raise ValueError("A statement page is too large to read. Export a shorter statement.")
-            pages.append(page.extract_text(extraction_mode="layout"))
+            text = page.extract_text(extraction_mode="layout")
+            if not text.strip():
+                raise ValueError(f"Page {number} has no readable text. Export a text-based statement from your bank.")
+            pages.append(text)
     except (PyPdfError, RecursionError, NotImplementedError, KeyError) as error:
         raise ValueError("This PDF could not be read. Export a fresh bank statement.") from error
     identity = "revolut" if source == "revolut" else "extrato combinado"
@@ -82,6 +85,7 @@ def _revolut_movement(
     money_columns: tuple[int, int],
     currency: str,
     page: int,
+    row_number: int,
 ) -> NormalisedTransaction:
     symbol = CURRENCIES[currency]
     pattern = rf"(?<!\S)-?{re.escape(symbol)}\s*-?\d[\d,]*(?:\.\d{{2}})?(?=\s|$)"
@@ -110,7 +114,7 @@ def _revolut_movement(
         source="revolut", account="Revolut", currency=currency,
         original_amount=amount, original_currency=currency,
         fx_rate_source="pending" if currency != "EUR" else "source_currency",
-        cashflow_type="transfer" if internal else None, source_page=page,
+        cashflow_type="transfer" if internal else None, source_page=page, source_row=row_number,
     )
 
 
@@ -128,14 +132,17 @@ def _parse_revolut(pages: list[str]) -> ImportParseResult:
                 columns = (header.start(1), header.start(2))
                 continue
             dates = REVOLUT_ROW.match(line)
-            if not dates or columns is None:
+            if not dates:
                 continue
             row_number += 1
+            if columns is None:
+                invalid.append(ImportParseInvalidRow(row_number, f"Page {page}: unrecognised transaction columns."))
+                continue
             if currency is None or currency[1] not in CURRENCIES:
                 invalid.append(ImportParseInvalidRow(row_number, f"Page {page}: unrecognised statement currency."))
                 continue
             try:
-                transactions.append(_revolut_movement(line, dates, columns, currency[1], page))
+                transactions.append(_revolut_movement(line, dates, columns, currency[1], page, row_number))
             except ValueError as error:
                 invalid.append(ImportParseInvalidRow(row_number, f"Page {page}: {error}"))
     return _result(transactions, invalid)
@@ -176,10 +183,8 @@ def _parse_activobank(pages: list[str]) -> ImportParseResult:
             if ACTIVOBANK_HEADER.search(line):
                 in_table = True
                 continue
-            if not in_table:
-                continue
             stripped = line.strip()
-            if stripped.upper().startswith("SALDO INICIAL"):
+            if in_table and stripped.upper().startswith("SALDO INICIAL"):
                 opening = re.search(r"(-?\d+(?:[ ,]\d{3})*\.\d{2})\s*$", stripped)
                 previous_balance = _amount(opening[1]) if opening else None
                 continue
@@ -190,6 +195,9 @@ def _parse_activobank(pages: list[str]) -> ImportParseResult:
             if dates is None:
                 continue
             row_number += 1
+            if not in_table:
+                invalid.append(ImportParseInvalidRow(row_number, f"Page {page}: unrecognised transaction columns."))
+                continue
             extracted = _activo_amounts(line[dates.end():])
             if extracted is None:
                 previous_balance = None
@@ -212,6 +220,6 @@ def _parse_activobank(pages: list[str]) -> ImportParseResult:
                 account="ActivoBank", currency=currency,
                 original_amount=amount, original_currency=currency,
                 fx_rate_source="pending" if currency != "EUR" else "source_currency",
-                source_page=page,
+                source_page=page, source_row=row_number,
             ))
     return _result(transactions, invalid)

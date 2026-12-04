@@ -1,4 +1,6 @@
+import hashlib
 import json
+from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 from zipfile import BadZipFile
 
@@ -488,14 +490,26 @@ class ImportService:
             )
             for invalid_row in parse_result.invalid_rows
         ]
+        transaction_occurrences: Counter[str] = Counter()
         seen_transaction_hashes: set[str] = set()
         seen_event_hashes: set[str] = set()
 
         for index, transaction in enumerate(parse_result.transactions, start=1):
             try:
+                fingerprint = self.dedupe_service.create_hash(transaction)
+                transaction_occurrences[fingerprint] += 1
+                occurrence = transaction_occurrences[fingerprint]
+                dedupe_hash = fingerprint
+                if occurrence > 1 and transaction.source in {"revolut", "activobank"}:
+                    # Keep the first occurrence compatible with older imports. Subsequent
+                    # rows get stable hashes independent of filename and absolute row position.
+                    dedupe_hash = hashlib.sha256(
+                        f"{fingerprint}:occurrence:{occurrence}".encode("ascii")
+                    ).hexdigest()
                 preview_row = self._build_preview_row(
-                    row_number=index,
+                    row_number=transaction.source_row or index,
                     transaction=transaction,
+                    dedupe_hash=dedupe_hash,
                     seen_hashes=seen_transaction_hashes,
                     current_user=current_user,
                 )
@@ -504,7 +518,7 @@ class ImportService:
             except ValueError as error:
                 invalid_rows.append(
                     ImportInvalidRow(
-                        row_number=index,
+                        row_number=transaction.source_row or index,
                         error=str(error),
                     )
                 )
@@ -912,11 +926,11 @@ class ImportService:
         self,
         row_number: int,
         transaction: NormalisedTransaction,
+        dedupe_hash: str,
         seen_hashes: set[str],
         *,
         current_user: CurrentUser,
     ) -> ImportPreviewTransaction:
-        dedupe_hash = self.dedupe_service.create_hash(transaction)
         is_duplicate = (
             self.dedupe_service.is_duplicate(
                 dedupe_hash,

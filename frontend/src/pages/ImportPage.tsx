@@ -112,6 +112,26 @@ function canRemainUnresolved(
   )
 }
 
+function recoverPreviewEdits(
+  previous: ImportPreviewResponse,
+  refreshed: ImportPreviewResponse,
+  edits: Record<number, ImportTransactionEdit>,
+) {
+  const priorByRow = new Map(previous.transactions.map((row) => [row.row_number, row]))
+  const currentByHash = new Map(refreshed.transactions.filter((row) => !row.is_duplicate)
+    .map((row) => [row.dedupe_hash, row]))
+  const kept: Record<number, ImportTransactionEdit> = {}
+  for (const edit of Object.values(edits)) {
+    const prior = priorByRow.get(edit.row_number)
+    const current = prior ? currentByHash.get(prior.dedupe_hash) : undefined
+    if (prior && current && prior.amount === current.amount && prior.currency === current.currency
+      && prior.cashflow_type === current.cashflow_type && prior.direction === current.direction) {
+      kept[current.row_number] = { ...edit, row_number: current.row_number }
+    }
+  }
+  return kept
+}
+
 export function ImportPage() {
   const [source, setSource] = useState(SOURCES[0])
   const [file, setFile] = useState<File | null>(null)
@@ -126,6 +146,7 @@ export function ImportPage() {
   const [hasInvestments, setHasInvestments] = useState(false)
   const previewRequest = useRef(0)
   const [isPreviewing, setIsPreviewing] = useState(false)
+  const [needsFreshPreview, setNeedsFreshPreview] = useState(false)
   const [reviewBatch, setReviewBatch] = useState<{ id: number; direction: Direction } | null>(null)
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null)
   const [batches, setBatches] = useState<ImportBatch[]>([])
@@ -192,6 +213,8 @@ export function ImportPage() {
     preview?.preview_id &&
     rowsToImportCount > 0 &&
     !hasBlockingPendingFxRows &&
+    !needsFreshPreview &&
+    !isPreviewing &&
     isCommitConfirmed &&
     !isCommitting,
   )
@@ -227,6 +250,7 @@ export function ImportPage() {
     previewRequest.current += 1
     setIsPreviewing(false)
     setPreview(null)
+    setNeedsFreshPreview(false)
     setStep('file')
     setEdits({})
     setIsCommitConfirmed(false)
@@ -236,20 +260,35 @@ export function ImportPage() {
     setError(null)
   }
 
-  async function handlePreview() {
+  async function handlePreview(refresh = false) {
     if (!file) {
       setError('Choose a file first.')
       return
     }
 
-    resetPreview()
-    const request = previewRequest.current
+    if (refresh) {
+      setError(null)
+      setMessage(null)
+      setIsCommitConfirmed(false)
+    } else {
+      resetPreview()
+    }
+    const request = ++previewRequest.current
     setIsPreviewing(true)
 
     try {
       const result = await previewImport(source, file)
       if (request === previewRequest.current) {
+        if (refresh && preview) {
+          const kept = recoverPreviewEdits(preview, result, edits)
+          const missing = Object.keys(edits).length - Object.keys(kept).length
+          setEdits(kept)
+          setMessage(missing > 0
+            ? `Preview refreshed. ${missing} edited ${missing === 1 ? 'row was' : 'rows were'} changed or already imported. Review those rows again.`
+            : 'Preview refreshed. Your edits were kept.')
+        }
         setPreview(result)
+        setNeedsFreshPreview(false)
         setStep('review')
         void listTransactionCategories({ active_only: true, limit: 500 })
           .then((items) => { if (request === previewRequest.current) setCategories(items) })
@@ -265,7 +304,7 @@ export function ImportPage() {
   }
 
   async function handleCommit() {
-    if (isCommitting) {
+    if (isCommitting || needsFreshPreview || isPreviewing) {
       return
     }
 
@@ -318,6 +357,7 @@ export function ImportPage() {
     } catch (caughtError: unknown) {
       if (caughtError instanceof ApiError && [404, 409, 410].includes(caughtError.status ?? 0)) {
         setStep('review')
+        setNeedsFreshPreview(true)
         setIsCommitConfirmed(false)
         setError(`${caughtError.message}. Preview the file again before committing.`)
       } else {
@@ -472,7 +512,7 @@ export function ImportPage() {
           </label>
 
           <div className="action-group import-step-actions">
-            <Button variant="accent" size="lg" iconLeft={FileSearch} onClick={handlePreview} loading={isPreviewing} disabled={!file}>
+            <Button variant="accent" size="lg" iconLeft={FileSearch} onClick={() => void handlePreview()} loading={isPreviewing} disabled={!file}>
               Preview file
             </Button>
           </div>
@@ -496,8 +536,10 @@ export function ImportPage() {
             <PreviewInvestmentEventsTable title="Duplicate investment events" events={duplicateInvestmentEvents} />
             <InvalidRowsTable rows={preview.invalid_rows} />
           </details>}
-          <ImportTransactionReview rows={newTransactions} edits={edits} categories={categories}
-            onSave={(edit) => setEdits((rows) => ({ ...rows, [edit.row_number]: edit }))} />
+          <div inert={isPreviewing}>
+            <ImportTransactionReview rows={newTransactions} edits={edits} categories={categories}
+              onSave={(edit) => setEdits((rows) => ({ ...rows, [edit.row_number]: edit }))} />
+          </div>
           <PreviewInvestmentEventsTable title="Investment events" events={newInvestmentEvents} />
           <div className="action-group import-step-actions">
             <Button variant="ghost" size="lg" onClick={() => {
@@ -505,13 +547,16 @@ export function ImportPage() {
               setFile(null)
               resetPreview()
             }}>Choose file</Button>
-            {error && <Button onClick={() => {
-              if (!draftEdits.length || window.confirm('Refresh the preview and discard your changes?')) void handlePreview()
-            }}>Refresh preview</Button>}
-            <Button variant="accent" size="lg" disabled={!canReview} onClick={() => {
-              setIsCommitConfirmed(false)
-              setStep('confirm')
-            }}>Continue</Button>
+            {needsFreshPreview ? (
+              <Button variant="accent" size="lg" loading={isPreviewing} onClick={() => void handlePreview(true)}>
+                Refresh preview
+              </Button>
+            ) : (
+              <Button variant="accent" size="lg" disabled={!canReview || isPreviewing} onClick={() => {
+                setIsCommitConfirmed(false)
+                setStep('confirm')
+              }}>Continue</Button>
+            )}
           </div>
         </section>}
 
