@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getInvestmentMonthlyChange } from '../api/investmentEvents'
 import { listTransactions } from '../api/transactions'
 import {
@@ -72,6 +72,16 @@ function buildCategoryRollups(items: CategorySummaryItem[]): CategoryRollup[] {
   })
 }
 
+type CategoryDetails = {
+  year: number
+  month: number
+  category: string
+} & (
+  | { status: 'loading' }
+  | { status: 'ready'; transactions: Transaction[] }
+  | { status: 'error'; message: string }
+)
+
 type DashboardPageProps = {
   greeting: string
   displayName: string
@@ -86,9 +96,11 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
   const [categories, setCategories] = useState<CategorySummaryResponse | null>(null)
   const [categoryError, setCategoryError] = useState<string | null>(null)
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
-  const [categoryTransactions, setCategoryTransactions] = useState<Transaction[]>([])
-  const [categoryDetailsLoading, setCategoryDetailsLoading] = useState(false)
+  const [categoryDetails, setCategoryDetails] = useState<CategoryDetails | null>(null)
+  const categoryRequestId = useRef(0)
+  const activeCategory = categoryDetails?.year === year && categoryDetails.month === month
+    ? categoryDetails
+    : null
   const [isDashboardLoading, setIsDashboardLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [dataWarning, setDataWarning] = useState<string | null>(null)
@@ -103,13 +115,13 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
       return
     }
 
+    let active = true
     const timeoutId = window.setTimeout(() => {
       const { startDate, endDate } = getDateRange(year, month)
 
       setError(null)
       setDataWarning(null)
-      setSelectedCategory(null)
-      setCategoryTransactions([])
+      setCategoryDetails(null)
       setSummary(null)
       setInvestmentMonthlyChange(null)
       setCategories(null)
@@ -133,6 +145,8 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
         categoryResult,
         recentTransactionsResult,
       ]) => {
+        if (!active) return
+
         const requiredErrors: string[] = []
 
         if (summaryResult.status === 'fulfilled') {
@@ -188,43 +202,45 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
       })
     }, 0)
 
-    return () => window.clearTimeout(timeoutId)
+    return () => {
+      active = false
+      categoryRequestId.current += 1
+      window.clearTimeout(timeoutId)
+    }
   }, [accessToken, isAuthEnabled, isAuthLoading, year, month])
 
-  function handleCategoryClick(category: string) {
-    if (selectedCategory === category) {
-      setSelectedCategory(null)
-      setCategoryTransactions([])
+  async function handleCategoryClick(category: string) {
+    const requestId = ++categoryRequestId.current
+    if (activeCategory?.category === category) {
+      setCategoryDetails(null)
       return
     }
 
     const { startDate, endDate } = getDateRange(year, month)
+    const selection = { category, year, month }
+    setCategoryDetails({ ...selection, status: 'loading' })
 
-    setSelectedCategory(category)
-    setCategoryDetailsLoading(true)
-    setError(null)
-
-    listTransactions({
-      direction: 'out',
-      cashflow_type: 'expense',
-      category,
-      date_from: startDate,
-      date_to: endDate,
-      limit: 500,
-    })
-      .then((transactions: Transaction[]) => {
-        setCategoryTransactions(transactions)
+    try {
+      const transactions = await listTransactions({
+        direction: 'out',
+        cashflow_type: 'expense',
+        category,
+        date_from: startDate,
+        date_to: endDate,
+        limit: 500,
       })
-      .catch((caughtError: unknown) => {
-        setError(
-          caughtError instanceof Error
-            ? caughtError.message
-            : 'Failed to load category details',
-        )
-      })
-      .finally(() => {
-        setCategoryDetailsLoading(false)
-      })
+      if (requestId === categoryRequestId.current) {
+        setCategoryDetails({ ...selection, status: 'ready', transactions })
+      }
+    } catch (caughtError: unknown) {
+      if (requestId === categoryRequestId.current) {
+        setCategoryDetails({
+          ...selection,
+          status: 'error',
+          message: caughtError instanceof Error ? caughtError.message : 'Failed to load category details',
+        })
+      }
+    }
   }
 
   async function handleSaveTripSavings(amountEur: string | null) {
@@ -317,12 +333,13 @@ export function DashboardPage({ greeting, displayName }: DashboardPageProps) {
 
           <MonthlyTrendPanel year={year} month={month} />
 
-          {selectedCategory && (
+          {activeCategory && (
             <CategoryDetailPanel
-              category={selectedCategory}
-              transactions={categoryTransactions}
-              isLoading={categoryDetailsLoading}
-              onClose={() => handleCategoryClick(selectedCategory)}
+              category={activeCategory.category}
+              transactions={activeCategory.status === 'ready' ? activeCategory.transactions : []}
+              isLoading={activeCategory.status === 'loading'}
+              error={activeCategory.status === 'error' ? activeCategory.message : undefined}
+              onClose={() => handleCategoryClick(activeCategory.category)}
             />
           )}
         </>

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardPage } from '../src/pages/DashboardPage'
 
@@ -282,5 +282,83 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
 
     expect(await screen.findByText('Income')).toBeInTheDocument()
     expect(screen.getAllByText('€1,000.00').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Dashboard category requests', () => {
+  function pendingRows() {
+    let resolve!: (rows: ReturnType<typeof makeExpense>[]) => void
+    let reject!: (error: Error) => void
+    const promise = new Promise<ReturnType<typeof makeExpense>[]>((onResolve, onReject) => {
+      resolve = onResolve
+      reject = onReject
+    })
+    return { promise, resolve, reject }
+  }
+
+  beforeEach(() => {
+    mocks.useAuth.mockReturnValue({ accessToken: 'token', isAuthEnabled: true, isLoading: false })
+    mocks.usePeriod.mockReturnValue({ year: 2026, month: 7 })
+    mocks.getMonthlySummary.mockResolvedValue(MONTHLY_SUMMARY)
+    mocks.getInvestmentMonthlyChange.mockResolvedValue(null)
+    mocks.getCategorySummary.mockResolvedValue({
+      items: ['Dining', 'Groceries'].map((category) => ({
+        category, count: 1, total: '20.00', personal_total: '20.00',
+      })),
+    })
+    mocks.listTransactions.mockReset().mockResolvedValue([])
+  })
+
+  it('ignores a previous category result while the new category is loading', async () => {
+    const dining = pendingRows()
+    const groceries = pendingRows()
+    mocks.listTransactions.mockImplementation(({ category }) =>
+      category === 'Dining' ? dining.promise : category === 'Groceries' ? groceries.promise : Promise.resolve([]),
+    )
+    render(<DashboardPage greeting="Hello" displayName="Francisco" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Groceries/ }))
+    await act(() => dining.resolve([makeExpense(1, 'Old dining row')]))
+
+    expect(screen.getByRole('heading', { name: 'Groceries details' })).toBeVisible()
+    expect(screen.getByRole('status', { name: 'Loading category details' })).toBeVisible()
+    expect(screen.queryByText('Old dining row')).not.toBeInTheDocument()
+
+    await act(() => groceries.resolve([makeExpense(2, 'Current groceries row')]))
+    expect(screen.getAllByText('Current groceries row').length).toBeGreaterThan(0)
+  })
+
+  it.each(['close', 'month change', 'leave page'])('ignores a late failure after %s', async (action) => {
+    const dining = pendingRows()
+    mocks.listTransactions.mockImplementation(({ category }) => category ? dining.promise : Promise.resolve([]))
+    const page = <DashboardPage greeting="Hello" displayName="Francisco" />
+    const { rerender, unmount } = render(page)
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    if (action === 'close') {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    } else if (action === 'month change') {
+      mocks.usePeriod.mockReturnValue({ year: 2026, month: 8 })
+      rerender(<DashboardPage greeting="Hello" displayName="Francisco" />)
+      await waitFor(() => expect(mocks.getMonthlySummary).toHaveBeenCalledWith(2026, 8))
+    } else {
+      unmount()
+    }
+
+    await act(() => dining.reject(new Error('Outdated category failure')))
+    expect(screen.queryByText('Outdated category failure')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Dining details' })).not.toBeInTheDocument()
+  })
+
+  it('shows the active request failure in its category panel', async () => {
+    mocks.listTransactions.mockImplementation(({ category }) =>
+      category ? Promise.reject(new Error('Category unavailable')) : Promise.resolve([]),
+    )
+    render(<DashboardPage greeting="Hello" displayName="Francisco" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Category unavailable')
+    expect(screen.getByRole('heading', { name: 'Dining details' })).toBeVisible()
+    expect(screen.queryByText('No transactions found for this category.')).not.toBeInTheDocument()
   })
 })
