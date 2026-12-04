@@ -112,3 +112,57 @@ def test_bad_import_edit_leaves_no_batch_and_preview_can_be_retried(client, db_s
     good = client.post("/api/import/commit", data={**data, "edits": json.dumps([edit])}, files=upload)
     assert good.status_code == 200, good.json()
     assert db_session.query(OwedItem).one().amount_remaining == Decimal("5")
+
+
+def test_repeated_bank_purchases_are_kept_and_reimport_is_idempotent(client, db_session):
+    header = "Completed Date,Description,Amount,Currency\n"
+    purchase = "2026-11-18,Shop,-10.00,EUR\n"
+
+    def preview(csv, name):
+        upload = {"file": (name, csv.encode(), "text/csv")}
+        response = client.post("/api/import/preview", data={"source": "revolut"}, files=upload)
+        assert response.status_code == 200
+        return upload, response.json()
+
+    def commit(upload, review):
+        return client.post("/api/import/commit", data={
+            "source": "revolut", "preview_id": review["preview_id"],
+        }, files=upload)
+
+    first_file, first_review = preview(header + purchase, "earlier.csv")
+    assert commit(first_file, first_review).json()["transactions_inserted"] == 1
+
+    expanded_file, expanded_review = preview(header + purchase * 2, "month.csv")
+    rows = expanded_review["transactions"]
+    assert [row["is_duplicate"] for row in rows] == [True, False]
+    assert rows[0]["dedupe_hash"] != rows[1]["dedupe_hash"]
+    assert commit(expanded_file, expanded_review).json()["transactions_inserted"] == 1
+
+    _, repeat = preview(header + purchase * 2, "renamed.csv")
+    assert repeat["rows_duplicates"] == 2
+    assert db_session.query(Transaction).count() == 2
+
+
+def test_revolut_pdf_reports_rows_when_the_table_header_has_changed(client):
+    pdf = sample_pdf(
+        "EUR Statement",
+        "Revolut",
+        "Booking Date    Value date      Description                  Debit         Credit        Balance",
+        "Nov 17, 2026    Nov 18, 2026    SHOP ABC                     €60.00                      €140.00",
+    )
+    response = client.post("/api/import/preview", data={"source": "revolut"}, files={
+        "file": ("sample.pdf", pdf, "application/pdf"),
+    })
+    assert response.status_code == 200
+    assert response.json()["transactions"] == []
+    assert response.json()["invalid_rows"] == [
+        {"row_number": 1, "error": "Page 1: unrecognised transaction columns."},
+    ]
+
+
+def test_pdf_preview_rejects_a_page_without_readable_text(client):
+    response = client.post("/api/import/preview", data={"source": "revolut"}, files={
+        "file": ("sample.pdf", sample_pdf(), "application/pdf"),
+    })
+    assert response.status_code == 400
+    assert "Page 1 has no readable text" in response.json()["detail"]

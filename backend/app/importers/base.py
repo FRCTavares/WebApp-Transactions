@@ -22,6 +22,7 @@ class NormalisedTransaction:
     external_id: str | None = None
     notes: str | None = None
     source_page: int | None = None
+    source_row: int | None = None
 
 
 @dataclass(frozen=True)

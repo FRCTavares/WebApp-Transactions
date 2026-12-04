@@ -10,6 +10,10 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Keep repeated bank transactions from the same statement and deduplicate them by occurrence on re-import.
+- Keep transaction edits when refreshing an expired preview and flag edits that cannot be carried forward.
+- Flag unreadable PDF pages and transaction rows with unrecognised columns.
+
 - Refine the Import layout with source cards, a styled file picker, and a clear primary action at each step.
 
 ### Import review
