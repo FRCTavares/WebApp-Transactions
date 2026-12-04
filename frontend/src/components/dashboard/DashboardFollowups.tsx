@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
+import { Card } from '../ui'
 import type { DashboardFollowups as FollowupTotals } from '../../types/api'
 import { formatMoney } from '../../utils/format'
 
@@ -11,7 +12,7 @@ export function DashboardFollowups({ totals }: { totals: FollowupTotals | null }
     : '/transactions?direction=in&uncategorised=true'
 
   return (
-    <section className="dashboard-followups" aria-labelledby="dashboard-followups-heading">
+    <Card as="section" padding="md" className="dashboard-followups" aria-labelledby="dashboard-followups-heading">
       <h2 id="dashboard-followups-heading">Follow-ups</h2>
       {!totals && <p className="dashboard-muted" role="status">Follow-ups couldn’t be loaded.</p>}
       {totals && count === 0 && !outstanding && (
@@ -35,6 +36,6 @@ export function DashboardFollowups({ totals }: { totals: FollowupTotals | null }
           <ArrowRight size={16} aria-hidden="true" />
         </Link>
       )}
-    </section>
+    </Card>
   )
 }

@@ -64,11 +64,6 @@
   gap: var(--space-8);
 }
 
-.dashboard-page .ui-page-header {
-  padding-bottom: var(--space-6);
-  border-bottom: 1px solid var(--color-border);
-}
-
 .dashboard-layout {
   display: grid;
   grid-template-areas:
@@ -92,9 +87,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: var(--space-8);
-  align-items: center;
-  padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--color-border);
+  align-items: start;
 }
 
 .dashboard-spending-panel { grid-area: spending; }
@@ -125,7 +118,8 @@
 
 .dashboard-followups {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .dashboard-followup {
@@ -136,11 +130,11 @@
   min-height: 3.875rem;
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
   color: var(--color-text);
   text-decoration: none;
 }
 
-.dashboard-followup.is-review { background: var(--color-surface-raised); }
 .dashboard-followup:hover { background: var(--color-surface-hover); }
 
 .dashboard-followup::before {
@@ -218,6 +212,8 @@
 
 .dashboard-spending-row:hover { background: var(--color-surface-hover); }
 
+.dashboard-spending-row > span:first-child { overflow-wrap: anywhere; }
+
 .dashboard-spending-measure {
   display: flex;
   align-items: baseline;
@@ -240,9 +236,9 @@
   background: var(--color-expense);
 }
 
-.dashboard-recent-panel {
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-5);
+.dashboard-empty-recent {
+  margin: 0;
+  padding-block: var(--space-3);
 }
 
 .dashboard-recent-row {
@@ -323,9 +319,4 @@
     align-items: stretch;
   }
 
-  .dashboard-recent-panel,
-  .monthly-trend {
-    padding-top: var(--space-5);
-    border-top: 1px solid var(--color-border);
-  }
 }
