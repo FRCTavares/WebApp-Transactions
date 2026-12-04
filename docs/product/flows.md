@@ -52,7 +52,7 @@ Check the person's balance after a partial or full repayment. If an incoming tra
 4. Open the batch in **Import history** to inspect processed transactions and events. Use **Transactions** to rename imported expenses, edit categories or add owed shares after import.
 5. **Delete batch** is a separate deletion route from deleting an individual expense. See the [rollback dependency note](dependencies.md#operations-that-affect-related-records) and [draft PR #210](https://github.com/FRCTavares/WebApp-Transactions/pull/210) before redesigning it.
 
-A typical route for Francisco is to manually enter everyday activity and import Trading 212 history when updating his investments. Importing bank files and reconciling a broker transfer are separate decisions.
+Users can enter everyday activity manually and import Trading 212 history to update investments. Importing bank files and reconciling a broker transfer are separate decisions.
 
 [Import UI](../../frontend/src/pages/ImportPage.tsx) · [Import service](../../backend/app/services/import_service.py) · [Trading 212 parser](../../backend/app/importers/trading212.py) · [FX resolution](../../backend/app/services/import_fx_resolution_service.py)
 

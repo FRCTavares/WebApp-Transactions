@@ -4,7 +4,7 @@ This reference describes Vault at repository main commit `5036ec0`, reviewed on 
 
 Use the [screen and feature inventory](screens.md) to locate a capability, the [end-to-end flows](flows.md) to see how someone uses it, and the [data dependencies and change checks](dependencies.md) to understand what a change can affect. Keep the three pages aligned when changing a user flow or a financial definition. Link to the owning section from issues, PRs and Figma.
 
-Francisco typically enters everyday transactions manually so he can choose descriptions and identify who owes what. Trading 212 is his regular file import. This describes one user's workflow. The inventory includes all supported import sources.
+Manual entry gives users control over transaction descriptions and owed shares. The [import redesign proposal](import-redesign.md) brings those controls into bank statement review and gives Trading 212 its own review experience.
 
 ## Status to check before designing
 
