@@ -16,35 +16,8 @@
   margin-top: 0;
 }
 
-.file-help {
-  border: 1px solid var(--color-accent-border);
-  border-radius: 8px;
-  background: var(--color-accent-subtle);
-  color: var(--color-accent-text);
-  margin: 4px 0 14px;
-  padding: 10px 12px;
-}
-
 .import-upload-panel {
   display: grid;
-  gap: 14px;
-}
-
-.import-upload-panel .section-header {
-  margin-bottom: 0;
-}
-
-.import-upload-panel .form-row {
-  align-items: end;
-  margin-bottom: 0;
-}
-
-.import-upload-panel .action-group {
-  margin-top: 0;
-}
-
-.import-upload-panel .primary-button {
-  min-width: 140px;
 }
 
 .import-preview-panel {
@@ -377,8 +350,7 @@
   gap: 18px;
 }
 
-/* Import and Export are plain sections, so their header needs its own gap above the first card. */
-.import-page > .ui-page-header,
+/* Export has its own gap above the first card. */
 .export-page > .ui-page-header {
   margin-bottom: var(--space-6);
 }
@@ -417,8 +389,7 @@
 }
 
 .import-view-tabs,
-.import-confirm-summary,
-.import-steps {
+.import-confirm-summary {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -429,18 +400,6 @@
   list-style: none;
   padding: 0;
   margin: 0;
-}
-
-.import-steps li {
-  padding: var(--space-2);
-  color: var(--color-text-muted);
-}
-
-.import-steps [aria-current="step"] {
-  border-radius: var(--radius-full);
-  background: var(--color-accent-subtle);
-  color: var(--color-accent-text);
-  font-weight: 600;
 }
 
 .import-review-workspace,
@@ -550,4 +509,239 @@
   background: var(--color-warning-subtle);
   color: var(--color-warning-text);
   border: 1px solid var(--color-warning-border);
+}
+
+.import-page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.import-page > .ui-page-header {
+  margin-bottom: 0;
+}
+
+.import-view-tabs {
+  gap: var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.import-view-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.import-view-tabs a:hover,
+.import-view-tabs [aria-current="page"] {
+  color: var(--color-accent-text);
+}
+
+.import-view-tabs [aria-current="page"] {
+  border-color: var(--color-accent);
+}
+
+.import-workflow {
+  display: grid;
+  gap: var(--space-5);
+  width: min(100%, 68rem);
+}
+
+.import-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.import-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-2);
+  border-bottom: 2px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.import-steps [aria-current="step"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+
+.import-step-number {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  font-weight: var(--weight-semibold);
+}
+
+.import-steps [aria-current="step"] .import-step-number,
+.import-steps [data-completed] .import-step-number {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+}
+
+.import-upload-panel,
+.import-review-workspace {
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-6);
+}
+
+.import-source-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.import-source-fieldset legend {
+  margin-bottom: var(--space-4);
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.import-source-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.import-source-option,
+.import-file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  cursor: pointer;
+}
+
+.import-source-option input,
+.import-file-picker input {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.import-source-option:focus-within,
+.import-file-picker:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.import-source-option:has(input:checked),
+.import-source-option:hover,
+.import-file-picker:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+
+.import-source-label,
+.import-file-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.import-source-label small,
+.import-file-copy small {
+  color: var(--color-text-muted);
+}
+
+.import-source-check,
+.import-file-change {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  color: var(--color-accent-text);
+}
+
+.import-file-picker {
+  min-height: 6rem;
+  justify-content: center;
+  border-style: dashed;
+  background: var(--color-bg-subtle);
+}
+
+.import-file-picker[data-has-file="true"] {
+  justify-content: flex-start;
+  border-style: solid;
+}
+
+.import-file-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.import-file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+}
+
+.import-step-actions {
+  justify-content: flex-end;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 600px) {
+  .import-page,
+  .import-workflow {
+    gap: var(--space-4);
+  }
+
+  .import-upload-panel,
+  .import-review-workspace {
+    padding: var(--space-4);
+  }
+
+  .import-source-options {
+    grid-template-columns: 1fr;
+  }
+
+  .import-source-option {
+    min-height: 2.75rem;
+    padding-block: var(--space-3);
+  }
+
+  .import-source-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+  }
+
+  .import-steps {
+    gap: var(--space-2);
+  }
+
+  .import-steps li {
+    gap: var(--space-1);
+  }
+
+  .import-step-actions .ui-button-accent {
+    flex-grow: 1;
+  }
 }

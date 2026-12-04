@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Refine the Import layout with source cards, a styled file picker, and a clear primary action at each step.
+
 ### Import review
 
 - Separate file selection, review, confirmation and history. Review bank transactions alongside Trading 212 investment events with distinct skipped and FX states.
