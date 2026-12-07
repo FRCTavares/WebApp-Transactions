@@ -145,7 +145,7 @@ export function OwedInlineForm({
         <Button type="button" size="sm" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="button" size="sm" variant="primary" onClick={onSave}>
+        <Button type="button" size="sm" variant="primary" requiresOnline onClick={onSave}>
           {saveLabel}
         </Button>
       </div>

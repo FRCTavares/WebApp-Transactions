@@ -14,6 +14,30 @@ cd ../frontend && npx tsc -b && npx eslint . --max-warnings 0 && npx vitest run 
 
 Add a `CHANGELOG.md` entry under `## Unreleased` in the same change. Merge to `main` (squash).
 
+## Monthly review checks
+
+Run the browser checks against the disposable E2E database with the local
+environment described in [Browser support](browser-support.md).
+
+```bash
+cd frontend
+npx playwright test monthly-review.spec.ts import.spec.ts activity-wealth.spec.ts owed-repayment.spec.ts investment-valuation.spec.ts offline.spec.ts --project=chromium --project=mobile-chromium
+```
+
+The monthly review covers a two-month Trading 212 statement, an invalid row, a
+manually entered shared expense, categorisation, a repayment in the following
+month, and the dashboard totals before and after import rollback. Confirm the
+repayment reduces the outstanding balance and stays separate from ordinary
+income. The related checks cover a wealth snapshot update, partial investment
+valuations, and offline recovery.
+
+After a service worker cache update, open the relevant screens online to rebuild
+their offline copies for the signed-in session. An offline draft stays on the
+open screen. Reconnect and submit it yourself. Revisit or reload a screen to
+refresh figures still marked as previously loaded, after saving any draft.
+The offline change has no database migration. Rolling back the release can
+require filling the previous browser cache again.
+
 ## Releasing
 
 1. On the Mac, from a clean checkout of the merged `main`:

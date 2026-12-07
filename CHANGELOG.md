@@ -10,6 +10,9 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Show when offline data was last loaded and flag screens that need a connection. Keep open forms and selected files ready to retry when the device reconnects.
+- Show unavailable exchange rates on holdings that need a currency conversion.
+
 - Show portfolio valuation coverage, distinguish estimated historical values, and group investment repair actions in Data maintenance.
 
 - Expand compact mobile Activity rows to see details and actions. Show removable filters and restore the active query on navigation.

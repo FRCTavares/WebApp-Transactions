@@ -75,6 +75,7 @@ export function ExportPage() {
             type="button"
             variant="primary"
             loading={isExporting}
+            requiresOnline
             onClick={handleDownloadExport}
             disabled={isExporting}
           >

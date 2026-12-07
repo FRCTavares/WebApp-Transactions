@@ -374,6 +374,7 @@ export function TransactionDeleteDialog({
             <Button
               type="button"
               variant="danger"
+              requiresOnline
               onClick={handleConfirm}
               disabled={!canConfirm}
             >

@@ -179,6 +179,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
               <Button
                 type="button"
                 iconLeft={Download}
+                requiresOnline
                 onClick={props.onExportCsv}
                 disabled={props.isBatchReview && (props.isTransactionsLoading || Boolean(props.error))}
               >
@@ -264,7 +265,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
                   </select>
                 </label>
                 <Button variant="primary" loading={props.bulkReview.busy}
-                  disabled={!props.bulkReview.category} onClick={props.bulkReview.onSave}
+                  disabled={!props.bulkReview.category} requiresOnline onClick={props.bulkReview.onSave}
                 >
                   Apply category
                 </Button>

@@ -512,7 +512,7 @@ export function ImportPage() {
           </label>
 
           <div className="action-group import-step-actions">
-            <Button variant="accent" size="lg" iconLeft={FileSearch} onClick={() => void handlePreview()} loading={isPreviewing} disabled={!file}>
+            <Button variant="accent" size="lg" iconLeft={FileSearch} requiresOnline onClick={() => void handlePreview()} loading={isPreviewing} disabled={!file}>
               Preview file
             </Button>
           </div>
@@ -548,7 +548,7 @@ export function ImportPage() {
               resetPreview()
             }}>Choose file</Button>
             {needsFreshPreview ? (
-              <Button variant="accent" size="lg" loading={isPreviewing} onClick={() => void handlePreview(true)}>
+              <Button variant="accent" size="lg" loading={isPreviewing} requiresOnline onClick={() => void handlePreview(true)}>
                 Refresh preview
               </Button>
             ) : (
@@ -577,7 +577,7 @@ export function ImportPage() {
           </label>
           <div className="action-group import-step-actions">
             <Button variant="ghost" size="lg" onClick={() => setStep('review')} disabled={isCommitting}>Back</Button>
-            <Button variant="accent" size="lg" iconLeft={Upload} loading={isCommitting} onClick={handleCommit} disabled={!canCommit}>
+            <Button variant="accent" size="lg" iconLeft={Upload} loading={isCommitting} requiresOnline onClick={handleCommit} disabled={!canCommit}>
               Import {rowsToImportCount} {rowsToImportCount === 1 ? 'row' : 'rows'}
             </Button>
           </div>
@@ -728,6 +728,7 @@ export function ImportPage() {
               variant="danger"
               loading={isRollingBack}
               disabled={!rollback.impact || rollback.impact.blockers.length > 0}
+              requiresOnline
               onClick={() => void handleDeleteBatch()}
             >
               Roll back import

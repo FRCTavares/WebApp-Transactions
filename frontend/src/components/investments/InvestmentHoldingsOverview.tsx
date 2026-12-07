@@ -69,6 +69,11 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
       <div className="investment-holdings-grid">
         {sortedPositions.map((position, index) => {
           const isValued = position.market_value !== null && Boolean(position.market_value_currency)
+          const missingFx = !isValued && position.market_price !== null
+          const fxSource = missingFx ? 'Unavailable' : formatFxSource(position.market_fx_rate_source)
+          const fxHint = missingFx
+            ? 'An exchange rate is needed to value this holding in EUR.'
+            : getFxSourceHint(position.market_fx_rate_source)
           const allocationPercentage = getAllocationPercentage(position, totalMarketValue)
 
           return (
@@ -146,8 +151,8 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
                 </div>
                 <div>
                   <dt>FX source</dt>
-                  <dd title={getFxSourceHint(position.market_fx_rate_source)}>
-                    {formatFxSource(position.market_fx_rate_source)}
+                  <dd title={fxHint}>
+                    {fxSource}
                   </dd>
                 </div>
               </dl>

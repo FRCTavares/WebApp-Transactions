@@ -148,6 +148,7 @@ export function CategoryReplacementDialog({
               isSubmitting ||
               replacementOptions.length === 0
             }
+            requiresOnline
             onClick={onReview}
           >
             Review individually
@@ -160,6 +161,7 @@ export function CategoryReplacementDialog({
               isSubmitting ||
               replacementCategoryId === null
             }
+            requiresOnline
             onClick={() => {
               if (replacementCategoryId !== null) {
                 onConfirm(replacementCategoryId)

@@ -68,6 +68,9 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText(/1 of 3 positions valued/)).toContainText(
       '1 missing a price · 1 missing a conversion rate · 2 price checks at least 7 days old',
     )
+    const foreignHolding = page.getByRole('article').filter({ hasText: 'FOREIGN' })
+    await expect(foreignHolding.getByText('Missing conversion rate', { exact: true })).toBeVisible()
+    await expect(foreignHolding.getByText('Unavailable', { exact: true })).toBeVisible()
     await expect(page.getByText('Latest recorded estimate')).toBeVisible()
     await expect(page.getByText('January 2025', { exact: true }).filter({ visible: true }).first()).toBeVisible()
 

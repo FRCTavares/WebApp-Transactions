@@ -318,6 +318,7 @@ export function RecordPaymentModal({
           <Button
             type="button"
             variant="primary"
+            requiresOnline
             onClick={onSubmit}
             loading={isSubmitting}
             disabled={isLoadingItems || Boolean(itemsError) || personUnavailable}

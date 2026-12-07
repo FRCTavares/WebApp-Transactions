@@ -314,6 +314,7 @@ export function TransactionOwedSplitDialog({
           <Button
             type="button"
             variant="primary"
+            requiresOnline
             onClick={onCreate}
             disabled={isCreating}
           >
