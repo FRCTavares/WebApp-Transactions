@@ -34,13 +34,13 @@ test('mobile Activity keeps the selected filters and expands details with the ke
   await expect(filters.getByRole('button', { name: 'Remove filter: Search: E2E seed' })).toBeVisible()
 })
 
-test('mobile Wealth opens the existing same-day snapshot and refreshes the balance', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'uses the mobile Wealth account group')
+test('Wealth opens the existing same-day snapshot and refreshes the balance', async ({ page, isMobile }) => {
   await page.goto('/wealth')
-  const accounts = page.locator('.wealth-mobile-accounts')
-  const group = accounts.locator('details').filter({ hasText: /E2E Seed Account/ })
-  await group.locator('summary').click()
-  const card = group.locator('.wealth-mobile-account-item').filter({ hasText: /E2E Seed Account/ })
+  if (isMobile) {
+    await page.locator('.wealth-mobile-accounts details').filter({ hasText: /E2E Seed Account/ }).locator('summary').click()
+  }
+  const card = page.locator(isMobile ? '.wealth-mobile-account-item' : '.wealth-account-card')
+    .filter({ hasText: /E2E Seed Account/ })
   await expect(card.getByText(/^Manual · /)).toBeVisible()
   await card.getByRole('button', { name: /Update balance for E2E Seed Account/ }).click()
   const form = page.getByRole('region', { name: 'Edit wealth snapshot' })
