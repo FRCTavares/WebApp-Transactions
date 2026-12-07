@@ -85,8 +85,9 @@ test('seeds representative categories, transactions, owed, and wealth data', asy
   await expect(page.getByText('Wealth account created.')).toBeVisible()
 
   await page.getByRole('button', { name: 'Snapshot', exact: true }).click()
-  await page.getByLabel('Account').selectOption({ label: `${wealthAccountName} (EUR)` })
-  await page.getByLabel('Balance').fill('5000.00')
+  const snapshot = page.getByRole('region', { name: 'Add wealth snapshot' })
+  await snapshot.getByRole('combobox', { name: 'Account' }).selectOption({ label: `${wealthAccountName} (EUR)` })
+  await snapshot.getByRole('spinbutton', { name: 'Balance', exact: true }).fill('5000.00')
   await page.getByRole('button', { name: 'Create snapshot' }).click()
   await expect(page.getByText('Wealth snapshot created.')).toBeVisible()
 })

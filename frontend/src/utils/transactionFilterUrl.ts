@@ -13,6 +13,7 @@ export function getFiltersFromUrl(searchParams: URLSearchParams) {
     showFullyOwed: false,
   }
   const cashflowType = searchParams.get('type')
+  const month = searchParams.get('month') ?? ''
   return {
     ...initial,
     search: searchParams.get('q') ?? '',
@@ -22,7 +23,7 @@ export function getFiltersFromUrl(searchParams: URLSearchParams) {
       cashflowType === 'income' || cashflowType === 'expense' || cashflowType === 'transfer'
         ? cashflowType
         : '',
-    month: searchParams.get('month') ?? '',
+    month: /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '',
     dateFrom: searchParams.get('from') ?? '',
     dateTo: searchParams.get('to') ?? '',
     showFullyOwed: searchParams.get('fully_owed') === 'true',

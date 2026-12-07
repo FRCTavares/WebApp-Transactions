@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { getAccountLabel, type SnapshotFormState } from '../../utils/wealthPageUtils'
 import type { WealthAccount } from '../../types/api'
 import { Button } from '../ui'
@@ -9,6 +10,8 @@ import { Button } from '../ui'
  */
 export function WealthSnapshotFormPanel({
   snapshotForm,
+  panelRef,
+  isSaving,
   isEditing,
   accounts,
   onUpdateField,
@@ -17,6 +20,8 @@ export function WealthSnapshotFormPanel({
   onCancel,
 }: {
   snapshotForm: SnapshotFormState
+  panelRef: Ref<HTMLElement>
+  isSaving: boolean
   isEditing: boolean
   accounts: WealthAccount[]
   onUpdateField: (field: keyof SnapshotFormState, value: string) => void
@@ -25,10 +30,10 @@ export function WealthSnapshotFormPanel({
   onCancel: () => void
 }) {
   return (
-    <section className="content-card panel-card">
+    <section className="content-card panel-card" ref={panelRef} tabIndex={-1} aria-labelledby="wealth-snapshot-heading">
       <div className="section-header">
         <div>
-          <h2>{isEditing ? 'Edit wealth snapshot' : 'Add wealth snapshot'}</h2>
+          <h2 id="wealth-snapshot-heading">{isEditing ? 'Edit wealth snapshot' : 'Add wealth snapshot'}</h2>
           <p className="muted small">
             Enter the manual balance shown by the account at the start or end of a month.
           </p>
@@ -46,8 +51,9 @@ export function WealthSnapshotFormPanel({
         </label>
 
         <label>
-          Account
+          <span id="wealth-snapshot-account-label">Account</span>
           <select
+            aria-labelledby="wealth-snapshot-account-label"
             value={snapshotForm.accountId}
             onChange={(event) => onAccountChange(event.target.value)}
           >
@@ -120,10 +126,10 @@ export function WealthSnapshotFormPanel({
       </div>
 
       <div className="action-group">
-        <Button type="button" variant="primary" onClick={onSubmit}>
+        <Button type="button" variant="primary" loading={isSaving} onClick={onSubmit}>
           {isEditing ? 'Save snapshot' : 'Create snapshot'}
         </Button>
-        <Button type="button" onClick={onCancel}>
+        <Button type="button" disabled={isSaving} onClick={onCancel}>
           Cancel
         </Button>
       </div>

@@ -42,6 +42,8 @@ export type TransactionsPageViewProps = {
   isTransactionsLoading: boolean
   isBatchReview: boolean
   isMonthlyReview: boolean
+  onExitReviewScope: () => void
+  onSelectMonth: (month: string) => void
   onlyUncategorised: boolean
   batch: ImportBatch | null
   bulkReview?: {
@@ -172,7 +174,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
         }
         actions={
           <>
-            {!props.isBatchReview && <GlobalPeriodSelector />}
+            {!props.isBatchReview && <GlobalPeriodSelector selectedMonth={props.filters.month} onSelectMonth={props.onSelectMonth} />}
             <span className="desktop-only">
               <Button
                 type="button"
@@ -237,6 +239,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
         categoryOptions={props.categoryOptions}
         onChange={props.onFilterChange}
         onClear={props.onClearFilters}
+        onExitScope={props.onExitReviewScope}
       />
       {props.bulkReview && !props.error && (
         <section className="panel-card transaction-bulk-review" aria-label="Bulk categorisation">

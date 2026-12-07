@@ -273,7 +273,7 @@ function App() {
           )}
           {page === 'dashboard' && <DashboardPage />}
           {page === 'transactions' && <TransactionsPage key={JSON.stringify(new URLSearchParams(location.search).get('batch'))} />}
-          {page === 'wealth' && <WealthPage onOpenInvestments={() => handlePageChange('investments')} />}
+          {page === 'wealth' && <WealthPage onOpenInvestments={() => handlePageChange('investments')} onOpenOwed={() => handlePageChange('owed')} />}
           {page === 'investments' && <InvestmentsPage />}
           {page === 'owed' && <OwedPage />}
           {page === 'more' && (

@@ -72,6 +72,7 @@ test('dashboard follow-ups open the monthly review and Owed pages', async ({ pag
   await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toBeVisible()
   await expect(page.getByText(/E2E seed groceries/)).toHaveCount(0)
 
+  if (isMobile) await page.locator('.transaction-mobile-card summary').filter({ hasText: name }).click()
   const editButton = isMobile
     ? page.locator('.transaction-mobile-card').filter({ hasText: name }).getByRole('button', { name: 'Edit', exact: true })
     : page.getByRole('button', { name: `Edit ${name}`, exact: true })

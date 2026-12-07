@@ -1,5 +1,5 @@
 import { Plus, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { listInvestmentPositions } from '../api/investmentEvents'
 import { listOwedItems } from '../api/owed'
@@ -25,7 +25,8 @@ import { WealthSnapshotsTablePanel } from '../components/wealth/WealthSnapshotsT
 import {
   getAccountGroups,
   getAccountName,
-  getDerivedInvestmentValue,
+  getDerivedInvestmentPosition,
+  getPositionMarketValueEur,
   getInitialAccountForm,
   getInitialSnapshotForm,
   getLatestSnapshotByAccount,
@@ -41,7 +42,7 @@ import type {
   WealthMonthlyTotal,
   WealthSnapshot,
 } from '../types/api'
-import { formatMoney } from '../utils/format'
+import { formatDate, formatMoney } from '../utils/format'
 import {
   buildHistoricalCacheKey,
   invalidateHistoricalData,
@@ -51,10 +52,10 @@ import {
 
 type WealthPageProps = {
   onOpenInvestments?: () => void
+  onOpenOwed?: () => void
 }
 
-export function WealthPage(_props: WealthPageProps) {
-  void _props
+export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
 
   const { user } = useAuth()
   const cacheUserId = user?.id ?? 'local-default-user'
@@ -70,13 +71,14 @@ export function WealthPage(_props: WealthPageProps) {
   )
   const [investmentPositions, setInvestmentPositions] = useState<InvestmentPosition[]>([])
   const [owedItems, setOwedItems] = useState<OwedItem[]>([])
-  const [quickSnapshotBalances, setQuickSnapshotBalances] = useState<Record<number, string>>({})
+  const snapshotFormRef = useRef<HTMLElement>(null)
   const [accountForm, setAccountForm] = useState<AccountFormState>(getInitialAccountForm)
   const [snapshotForm, setSnapshotForm] = useState<SnapshotFormState>(getInitialSnapshotForm)
   const [editingAccountId, setEditingAccountId] = useState<number | null>(null)
   const [editingSnapshotId, setEditingSnapshotId] = useState<number | null>(null)
   const [isAccountFormOpen, setIsAccountFormOpen] = useState(false)
   const [isSnapshotFormOpen, setIsSnapshotFormOpen] = useState(false)
+  const [isSavingSnapshot, setIsSavingSnapshot] = useState(false)
   const [isSnapshotsTableOpen, setIsSnapshotsTableOpen] = useState(false)
   const [showInactiveAccounts, setShowInactiveAccounts] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -353,6 +355,7 @@ export function WealthPage(_props: WealthPageProps) {
   }
 
   async function submitSnapshotForm() {
+    if (isSavingSnapshot) return
     setError(null)
     setMessage(null)
 
@@ -398,6 +401,7 @@ export function WealthPage(_props: WealthPageProps) {
         notes: snapshotForm.notes.trim() || null,
       }
 
+      setIsSavingSnapshot(true)
       if (editingSnapshotId === null) {
         await createWealthSnapshot(payload)
         setMessage('Wealth snapshot created.')
@@ -410,6 +414,8 @@ export function WealthPage(_props: WealthPageProps) {
       refreshWealthData(true)
     } catch (caughtError: unknown) {
       setError(caughtError instanceof Error ? caughtError.message : 'Failed to save wealth snapshot')
+    } finally {
+      setIsSavingSnapshot(false)
     }
   }
 
@@ -434,78 +440,76 @@ export function WealthPage(_props: WealthPageProps) {
     }
   }
 
-  function updateQuickSnapshotBalance(accountId: number, value: string) {
-    setQuickSnapshotBalances((currentBalances) => ({
-      ...currentBalances,
-      [accountId]: value,
-    }))
-  }
+  function openBalanceUpdate(account: WealthAccount, latestSnapshot: WealthSnapshot | undefined) {
+    const initial = getInitialSnapshotForm()
+    const todaySnapshot = snapshots.find(snapshot =>
+      snapshot.account_id === account.id && snapshot.snapshot_date === initial.snapshotDate,
+    )
 
-  async function saveQuickSnapshot(account: WealthAccount) {
-    setError(null)
-    setMessage(null)
-
-    if (account.currency !== 'EUR') {
-      setError('Quick snapshots currently support EUR accounts only.')
-      return
-    }
-
-    try {
-      const balance = toPositiveAmount(
-        quickSnapshotBalances[account.id] ?? '',
-        'Balance',
-      )
-
-      await createWealthSnapshot({
-        snapshot_date: new Date().toISOString().slice(0, 10),
-        account_id: account.id,
-        balance,
+    if (todaySnapshot) {
+      startSnapshotEdit(todaySnapshot)
+    } else {
+      setEditingSnapshotId(null)
+      setSnapshotForm({
+        ...initial,
+        accountId: String(account.id),
         currency: account.currency,
-        fx_rate_to_eur: null,
-        interest_earned: null,
-        notes: 'Manual quick snapshot from accounts table.',
+        balance: latestSnapshot?.currency === account.currency ? latestSnapshot.balance : '',
       })
-
-      setQuickSnapshotBalances((currentBalances) => {
-        const nextBalances = { ...currentBalances }
-        delete nextBalances[account.id]
-        return nextBalances
-      })
-
-      setMessage(`Snapshot saved for ${account.name}.`)
-      refreshWealthData(true)
-    } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to save quick snapshot')
+      setIsSnapshotFormOpen(true)
+      setError(null)
+      setMessage(null)
     }
+    requestAnimationFrame(() => snapshotFormRef.current?.focus())
   }
 
   function renderAccountBalanceCell(
     account: WealthAccount,
     latestSnapshot: WealthSnapshot | undefined,
+    beforeAction?: () => void,
   ) {
-    const derivedValue = getDerivedInvestmentValue(account, investmentPositions)
-
-    if (derivedValue !== null) {
-      return <span>{formatMoney(derivedValue.toFixed(2))} · derived</span>
+    if (account.value_source !== 'manual') {
+      const position = getDerivedInvestmentPosition(account, investmentPositions)
+      const isOwed = account.value_source === 'owed'
+      const value = isOwed ? owedItems.reduce((sum, item) => sum + Number(item.amount_remaining), 0)
+        : position ? getPositionMarketValueEur(position) : null
+      const navigate = isOwed ? onOpenOwed : onOpenInvestments
+      const source = isOwed ? 'Owed' : 'Investments'
+      return (
+        <div className="wealth-balance-status">
+          <strong>{value === null ? '—' : formatMoney(value.toFixed(2), 'EUR')}</strong>
+          <span>
+            From {source}{position?.market_price_fetched_at
+              ? ` · Price checked ${formatDate(position.market_price_fetched_at.slice(0, 10))}` : ''}
+          </span>
+          {navigate && (
+            <Button type="button" size="sm" onClick={() => { beforeAction?.(); navigate() }}>
+              Open {source}
+            </Button>
+          )}
+        </div>
+      )
     }
 
+    const currentMonth = getInitialSnapshotForm().snapshotDate.slice(0, 7)
+    const older = latestSnapshot && latestSnapshot.snapshot_date.slice(0, 7) < currentMonth
     return (
-      <div className="wealth-quick-snapshot">
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={quickSnapshotBalances[account.id] ?? ''}
-          onChange={(event) => updateQuickSnapshotBalance(account.id, event.target.value)}
-          placeholder={latestSnapshot?.balance_eur ?? '0.00'}
-        />
-        <Button type="button" size="sm" onClick={() => saveQuickSnapshot(account)}>
-          Save
-        </Button>
+      <div className="wealth-balance-status">
+        <strong>{latestSnapshot ? formatMoney(latestSnapshot.balance_eur, 'EUR') : '—'}</strong>
+        <span>
+          {latestSnapshot
+            ? `Manual · ${formatDate(latestSnapshot.snapshot_date)}${older ? ' · Older balance' : ''}`
+            : 'Manual · No snapshot yet'}
+        </span>
+        {account.is_active && (
+          <Button type="button" size="sm" aria-label={`Update balance for ${account.name}`}
+            onClick={() => { beforeAction?.(); openBalanceUpdate(account, latestSnapshot) }}>
+            Update balance
+          </Button>
+        )}
       </div>
     )
   }
-
 
   const latestByAccount = getLatestSnapshotByAccount(snapshots)
   const accountGroups = getAccountGroups(accounts)
@@ -575,6 +579,7 @@ export function WealthPage(_props: WealthPageProps) {
           latestByAccount={latestByAccount}
           investmentPositions={investmentPositions}
           owedItems={owedItems}
+          renderAccountBalanceCell={renderAccountBalanceCell}
         />
       )}
 
@@ -591,8 +596,10 @@ export function WealthPage(_props: WealthPageProps) {
       {isSnapshotFormOpen ? (
         <WealthSnapshotFormPanel
           snapshotForm={snapshotForm}
+          panelRef={snapshotFormRef}
+          isSaving={isSavingSnapshot}
           isEditing={editingSnapshotId !== null}
-          accounts={accounts}
+          accounts={accounts.filter(account => account.value_source === 'manual' && (account.is_active || String(account.id) === snapshotForm.accountId))}
           onUpdateField={updateSnapshotForm}
           onAccountChange={(accountId) => {
             const account = accounts.find((item) => String(item.id) === accountId)

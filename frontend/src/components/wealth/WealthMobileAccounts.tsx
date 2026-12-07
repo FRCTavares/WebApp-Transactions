@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { InvestmentPosition, OwedItem, WealthAccount, WealthSnapshot } from '../../types/api'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
@@ -24,6 +25,7 @@ type WealthMobileAccountsProps = {
   latestByAccount: Map<number, WealthSnapshot>
   investmentPositions: InvestmentPosition[]
   owedItems?: OwedItem[]
+  renderAccountBalanceCell?: (account: WealthAccount, snapshot: WealthSnapshot | undefined) => ReactNode
 }
 
 function getAccountBalance(
@@ -105,6 +107,7 @@ export function WealthMobileAccounts({
   latestByAccount,
   investmentPositions,
   owedItems = [],
+  renderAccountBalanceCell,
 }: WealthMobileAccountsProps) {
   const owedReceivableTotal = getOwedReceivableTotal(owedItems)
   const owedReceivableGroups = getOwedReceivableGroups(owedItems)
@@ -183,10 +186,9 @@ export function WealthMobileAccounts({
                     <strong>{account.name}</strong>
                     <span>{account.institution ?? getAccountTypeLabel(account.account_type)}</span>
                   </div>
-                  <div>
-                    <strong>{balance.label}</strong>
-                    <span>{balance.detail}</span>
-                  </div>
+                  {renderAccountBalanceCell ? renderAccountBalanceCell(account, latestSnapshot) : (
+                    <div><strong>{balance.label}</strong><span>{balance.detail}</span></div>
+                  )}
                 </div>
               )
             })}
