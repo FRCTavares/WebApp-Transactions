@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetBlob, apiPatchJson, apiPostJson, buildQuery } from './client'
+import { apiDelete, apiGet, apiGetBlob, apiPatchJson, apiPostJson, buildQuery, type ApiRequestOptions } from './client'
 import type {
   ExistingTransactionOwedSplitCommandPayload,
   ExistingTransactionOwedSplitResponse,
@@ -12,8 +12,8 @@ import type {
   TransactionUpdatePayload,
 } from '../types/api'
 
-export function listTransactions(filters: TransactionFilters = {}) {
-  return apiGet<Transaction[]>(`/api/transactions${buildQuery(filters)}`)
+export function listTransactions(filters: TransactionFilters = {}, options?: ApiRequestOptions) {
+  return apiGet<Transaction[]>(`/api/transactions${buildQuery(filters)}`, options)
 }
 
 export function exportTransactionsCsv(filters: TransactionFilters = {}) {

@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Cancel pending Dashboard category requests when you change the selection, switch months, or leave the page.
+
 - Open accounts that need a monthly balance directly from Dashboard Follow-ups.
 
 - Clarify what the personal JSON export contains, how server recovery works, and where to find Categories.

@@ -82,7 +82,7 @@ export function DashboardPage() {
   const stacked = useSyncExternalStore(subscribeToLayout, isStackedDashboard)
   const monthKey = `${year}-${String(month).padStart(2, '0')}`
   const periodRequest = useRef(0)
-  const categoryRequest = useRef(0)
+  const categoryRequest = useRef<AbortController | null>(null)
   const { accessToken, isAuthEnabled, isLoading: isAuthLoading } = useAuth()
   const [summary, setSummary] = useState<MonthlySummary | null>(null)
   const [investmentMonthlyChange, setInvestmentMonthlyChange] =
@@ -94,6 +94,7 @@ export function DashboardPage() {
   const [followups, setFollowups] = useState<FollowupTotals | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [categoryTransactions, setCategoryTransactions] = useState<Transaction[]>([])
+  const [categoryDetailsError, setCategoryDetailsError] = useState<string | null>(null)
   const [categoryDetailsLoading, setCategoryDetailsLoading] = useState(false)
   const [isDashboardLoading, setIsDashboardLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -125,6 +126,7 @@ export function DashboardPage() {
       setRecentError(null)
       setFollowups(null)
       setCategoryDetailsLoading(false)
+      setCategoryDetailsError(null)
       setIsDashboardLoading(true)
 
       void Promise.allSettled([
@@ -202,12 +204,13 @@ export function DashboardPage() {
     return () => {
       window.clearTimeout(timeoutId)
       periodRequest.current += 1
-      categoryRequest.current += 1
+      categoryRequest.current?.abort()
     }
   }, [accessToken, isAuthEnabled, isAuthLoading, year, month, monthKey])
 
   function handleCategoryClick(category: string) {
-    const request = ++categoryRequest.current
+    categoryRequest.current?.abort()
+    setCategoryDetailsError(null)
     if (selectedCategory === category) {
       setSelectedCategory(null)
       setCategoryTransactions([])
@@ -220,7 +223,8 @@ export function DashboardPage() {
     setSelectedCategory(category)
     setCategoryTransactions([])
     setCategoryDetailsLoading(true)
-    setError(null)
+    const request = new AbortController()
+    categoryRequest.current = request
 
     listTransactions({
       direction: 'out',
@@ -229,20 +233,20 @@ export function DashboardPage() {
       date_from: dateFrom,
       date_to: dateTo,
       limit: 500,
-    })
+    }, { signal: request.signal })
       .then((transactions: Transaction[]) => {
-        if (request === categoryRequest.current) setCategoryTransactions(transactions)
+        if (!request.signal.aborted) setCategoryTransactions(transactions)
       })
       .catch((caughtError: unknown) => {
-        if (request !== categoryRequest.current) return
-        setError(
+        if (request.signal.aborted) return
+        setCategoryDetailsError(
           caughtError instanceof Error
             ? caughtError.message
             : 'Failed to load category details',
         )
       })
       .finally(() => {
-        if (request === categoryRequest.current) setCategoryDetailsLoading(false)
+        if (!request.signal.aborted) setCategoryDetailsLoading(false)
       })
   }
 
@@ -261,6 +265,7 @@ export function DashboardPage() {
       category={selectedCategory}
       transactions={categoryTransactions}
       isLoading={categoryDetailsLoading}
+      error={categoryDetailsError}
       onClose={() => handleCategoryClick(selectedCategory)}
     />
   )
