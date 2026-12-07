@@ -85,6 +85,9 @@
 }
 
 .cashflow-stat {
+  --cashflow-marker-color: var(--color-accent);
+  --cashflow-value-color: var(--color-accent-text);
+
   display: grid;
   gap: var(--space-2);
 }
@@ -105,16 +108,29 @@
   overflow-wrap: anywhere;
 }
 
+.cashflow-stat dd.has-amount { color: var(--cashflow-value-color); }
+
 .cashflow-marker {
   flex: 0 0 0.4375rem;
   height: 0.4375rem;
   border-radius: var(--radius-full);
-  background: var(--color-accent);
+  background: var(--cashflow-marker-color);
 }
 
-.cashflow-marker.is-income { background: var(--color-positive); }
-.cashflow-marker.is-spent { background: var(--color-expense); }
-.cashflow-marker.is-invested { background: var(--color-investment); }
+.cashflow-stat.is-income {
+  --cashflow-marker-color: var(--color-positive);
+  --cashflow-value-color: var(--color-positive-text);
+}
+
+.cashflow-stat.is-spent {
+  --cashflow-marker-color: var(--color-expense);
+  --cashflow-value-color: var(--color-expense-text);
+}
+
+.cashflow-stat.is-invested {
+  --cashflow-marker-color: var(--color-investment);
+  --cashflow-value-color: var(--color-investment-text);
+}
 
 .cashflow-actions {
   display: flex;
