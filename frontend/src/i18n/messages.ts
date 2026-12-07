@@ -38,8 +38,8 @@ const en = {
   dataOrganisationDescription: "Manage your financial data and how it's organised.",
   import: 'Import',
   importDescription: 'Preview CSV/XLSX files before committing rows.',
-  exportBackup: 'Export / Backup',
-  exportDescription: 'Export records for backup or manual inspection.',
+  export: 'Export',
+  exportDescription: 'Download a JSON copy of your Vault records.',
 } as const
 
 type MessageKey = keyof typeof en
@@ -82,8 +82,8 @@ const pt: Record<MessageKey, string> = {
   dataOrganisationDescription: 'Gerir os seus dados financeiros e a forma como estão organizados.',
   import: 'Importar',
   importDescription: 'Pré-visualize ficheiros CSV/XLSX antes de guardar linhas.',
-  exportBackup: 'Exportar / Cópia de segurança',
-  exportDescription: 'Exporte registos para cópia de segurança ou inspeção manual.',
+  export: 'Exportar',
+  exportDescription: 'Descarregue uma cópia em JSON dos seus registos no Vault.',
 }
 
 const catalogs = { en, pt }

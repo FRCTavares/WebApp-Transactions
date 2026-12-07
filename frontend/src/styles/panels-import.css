@@ -355,6 +355,30 @@
   margin-bottom: var(--space-6);
 }
 
+.export-sections {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.export-sections h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.export-sections p {
+  margin: var(--space-2) 0 0;
+  max-width: 70ch;
+}
+
+.export-action {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.export-action button {
+  flex-shrink: 0;
+}
+
 /* Four short counters read better two by two than as four full-height cards on a phone. */
 @media (max-width: 420px) {
   .summary-grid.import-history-summary-grid {

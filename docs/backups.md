@@ -17,8 +17,11 @@ The Control Center's Backups page shows the latest runs and restore tests.
 
 ## Your own copy
 
-**Settings → Export / Backup** downloads a JSON export of your own data (transactions, owed items, wealth,
-investments, import batches and rules). It is a convenience copy for inspection, not the recovery path.
+**Settings → Export** or **More → Export** downloads a JSON copy of your own records.
+It includes transactions and categories, owed items and repayments, wealth accounts
+and snapshots, investment events, import history, preferences, trip savings, and rules.
+Temporary import previews, pending sign-ups, and shared market data are excluded.
+Vault has no in-app restore for this file. Recover the server database from a HomeServer dump.
 
 ## Recovery
 

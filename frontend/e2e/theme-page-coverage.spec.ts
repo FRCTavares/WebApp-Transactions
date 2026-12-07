@@ -60,7 +60,7 @@ const PAGE_CASES: PageCase[] = [
   {
     name: 'export',
     path: '/export',
-    heading: 'Export / Backup',
+    heading: 'Export',
   },
   {
     name: 'settings',

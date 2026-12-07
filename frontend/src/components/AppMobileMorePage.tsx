@@ -100,8 +100,8 @@ export function AppMobileMorePage({
               <Icon icon={FolderCog} size={20} />
             </span>
             <span>
-              <strong>Categories / Rules</strong>
-              <small>Clean descriptions and automate categories.</small>
+              <strong>Categories</strong>
+              <small>Manage the categories used in transactions.</small>
             </span>
           </button>
 
@@ -111,7 +111,7 @@ export function AppMobileMorePage({
             </span>
             <span>
               <strong>Export</strong>
-              <small>Download your finance data.</small>
+              <small>Download a JSON copy of your Vault records.</small>
             </span>
           </button>
 

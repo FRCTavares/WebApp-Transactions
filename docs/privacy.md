@@ -26,7 +26,7 @@ Backups follow `docs/backups.md`: database dumps three times a day, kept for 90 
 
 ## Export
 
-An authenticated user can download a JSON export from **Settings → Export / Backup** before deleting an account. The export contains recoverable user-owned application tables but excludes transient import previews and shared market data.
+An authenticated user can download a JSON export from **Settings → Export** before deleting an account. The export contains recoverable user-owned application tables but excludes transient import previews and shared market data.
 
 ## Account deletion
 
