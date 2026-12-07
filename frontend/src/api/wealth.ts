@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatchJson, apiPostJson, buildQuery } from './client'
+import { apiDelete, apiGet, apiPatchJson, apiPostJson, buildQuery, type ApiRequestOptions } from './client'
 import { invalidateHistoricalData } from '../utils/historicalDataCache'
 import type {
   WealthAccount,
@@ -15,6 +15,10 @@ import type {
 
 export function listWealthAccounts(filters: WealthAccountFilters = {}) {
   return apiGet<WealthAccount[]>(`/api/wealth/accounts${buildQuery(filters)}`)
+}
+
+export function getWealthAccount(accountId: number, options?: ApiRequestOptions) {
+  return apiGet<WealthAccount>(`/api/wealth/accounts/${accountId}`, options)
 }
 
 export function createWealthAccount(payload: WealthAccountCreatePayload) {
@@ -38,8 +42,8 @@ export function deleteWealthAccount(accountId: number) {
   })
 }
 
-export function listWealthSnapshots(filters: WealthSnapshotFilters = {}) {
-  return apiGet<WealthSnapshot[]>(`/api/wealth/snapshots${buildQuery(filters)}`)
+export function listWealthSnapshots(filters: WealthSnapshotFilters = {}, options?: ApiRequestOptions) {
+  return apiGet<WealthSnapshot[]>(`/api/wealth/snapshots${buildQuery(filters)}`, options)
 }
 
 export function createWealthSnapshot(payload: WealthSnapshotCreatePayload) {

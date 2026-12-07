@@ -9,12 +9,39 @@ from app.models.owed_item import OwedItem
 from app.models.owed_payment import OwedPayment, OwedPaymentAllocation
 from app.models.transaction import Transaction
 from app.models.user_preferences import UserPreferences
+from app.models.wealth_account import WealthAccount
+from app.models.wealth_snapshot import WealthSnapshot
 from app.repositories.transaction_repository import uncategorised_condition
 
 
 class SummaryRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
+
+    def list_manual_accounts_without_snapshot(
+        self, start_date: date, end_date: date, *, user_id: str,
+    ) -> list[WealthAccount]:
+        has_snapshot = (
+            select(WealthSnapshot.id)
+            .where(
+                WealthSnapshot.account_id == WealthAccount.id,
+                WealthSnapshot.user_id == user_id,
+                WealthSnapshot.snapshot_date >= start_date,
+                WealthSnapshot.snapshot_date < end_date,
+            )
+            .exists()
+        )
+        statement = (
+            select(WealthAccount)
+            .where(
+                WealthAccount.user_id == user_id,
+                WealthAccount.is_active.is_(True),
+                WealthAccount.value_source == "manual",
+                ~has_snapshot,
+            )
+            .order_by(WealthAccount.name, WealthAccount.id)
+        )
+        return list(self.db.scalars(statement))
 
     def get_total_by_cashflow_type(
         self,

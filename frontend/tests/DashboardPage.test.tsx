@@ -89,6 +89,7 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getDashboardFollowups.mockReset().mockResolvedValue({
       uncategorised_in: 0,
       uncategorised_out: 0,
+      balances_to_update: [],
       outstanding_amount: '0.00',
       outstanding_people: 0,
     })
@@ -108,6 +109,7 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
     mocks.getDashboardFollowups.mockResolvedValue({
       uncategorised_in: 1,
       uncategorised_out: 0,
+      balances_to_update: [],
       outstanding_amount: '42.00',
       outstanding_people: 2,
     })
