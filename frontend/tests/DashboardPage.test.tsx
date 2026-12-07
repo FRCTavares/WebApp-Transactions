@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardPage } from '../src/pages/DashboardPage'
@@ -314,5 +314,105 @@ describe('dashboard page loading, empty, error, and partial-data states', () => 
 
     expect(await screen.findByText('Income')).toBeInTheDocument()
     expect(screen.getAllByText('€1,000.00').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Dashboard category requests', () => {
+  function pendingTransactions() {
+    let resolve!: (rows: ReturnType<typeof makeExpense>[]) => void
+    let reject!: (error: Error) => void
+    const promise = new Promise<ReturnType<typeof makeExpense>[]>((onResolve, onReject) => {
+      resolve = onResolve
+      reject = onReject
+    })
+    return { promise, resolve, reject }
+  }
+
+  beforeEach(() => {
+    mocks.useAuth.mockReturnValue({ accessToken: 'token', isAuthEnabled: true, isLoading: false })
+    mocks.usePeriod.mockReturnValue({ year: 2026, month: 7 })
+    mocks.getMonthlySummary.mockImplementation(async (year, month) => ({
+      ...MONTHLY_SUMMARY,
+      month: `${year}-${String(month).padStart(2, '0')}`,
+    }))
+    mocks.getInvestmentMonthlyChange.mockResolvedValue(null)
+    mocks.getDashboardFollowups.mockResolvedValue(null)
+    mocks.getCategorySummary.mockResolvedValue({
+      items: [
+        { category: 'Dining', count: 1, personal_total: '40.00' },
+        { category: 'Transport', count: 1, personal_total: '20.00' },
+      ],
+    })
+  })
+
+  it.each(['late result', 'late failure'])('ignores a %s from the previous category', async kind => {
+    const dining = pendingTransactions()
+    const transport = pendingTransactions()
+    mocks.listTransactions.mockImplementation(({ category }) => (
+      category === 'Dining' ? dining.promise
+        : category === 'Transport' ? transport.promise : Promise.resolve([])
+    ))
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Transport/ }))
+    expect(mocks.listTransactions.mock.lastCall?.[1].signal.aborted).toBe(false)
+    expect(mocks.listTransactions.mock.calls.find(([filters]) => filters.category === 'Dining')?.[1].signal.aborted)
+      .toBe(true)
+
+    await act(() => {
+      if (kind === 'late failure') dining.reject(new Error('Outdated failure'))
+      else dining.resolve([makeExpense(1, 'Outdated dinner')])
+    })
+    expect(screen.getByRole('heading', { name: 'Transport details' })).toBeVisible()
+    expect(screen.getByRole('status', { name: 'Loading category transactions' })).toBeVisible()
+    expect(screen.queryByText('Outdated dinner')).not.toBeInTheDocument()
+    expect(screen.queryByText('Outdated failure')).not.toBeInTheDocument()
+
+    await act(() => transport.resolve([makeExpense(2, 'Selected train')]))
+    expect(screen.getAllByText('Selected train').length).toBeGreaterThan(0)
+  })
+
+  it('cancels the selected request on month change and unmount', async () => {
+    const july = pendingTransactions()
+    const august = pendingTransactions()
+    mocks.listTransactions.mockImplementation(({ category, date_from }) => {
+      if (!category) return Promise.resolve([])
+      return date_from === '2026-07-01' ? july.promise : august.promise
+    })
+    const dashboard = <MemoryRouter><DashboardPage /></MemoryRouter>
+    const { rerender, unmount } = render(dashboard)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    const julyRequest = mocks.listTransactions.mock.lastCall?.[1].signal
+    mocks.usePeriod.mockReturnValue({ year: 2026, month: 8 })
+    rerender(<MemoryRouter><DashboardPage /></MemoryRouter>)
+
+    expect(julyRequest.aborted).toBe(true)
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    const augustRequest = mocks.listTransactions.mock.lastCall?.[1].signal
+    expect(mocks.listTransactions.mock.lastCall?.[0].date_from).toBe('2026-08-01')
+    await act(() => july.resolve([makeExpense(1, 'July dinner')]))
+    expect(screen.queryByText('July dinner')).not.toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading category transactions' })).toBeVisible()
+
+    unmount()
+    expect(augustRequest.aborted).toBe(true)
+    await act(() => august.reject(new Error('Page closed')))
+  })
+
+  it('shows the active request failure in its category panel', async () => {
+    mocks.listTransactions.mockImplementation(({ category }) => (
+      category ? Promise.reject(new Error('Category unavailable')) : Promise.resolve([])
+    ))
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dining/ }))
+    const heading = screen.getByRole('heading', { name: 'Dining details' })
+    expect(heading.closest('section')).toContainElement(await screen.findByRole('alert'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Category unavailable')
+    expect(screen.queryByText('No transactions found for this category.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
