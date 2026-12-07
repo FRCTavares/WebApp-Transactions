@@ -118,6 +118,57 @@ describe('owed page payment workflow', () => {
     expect(screen.getByRole('button', { name: 'Mark Dinner split as paid' })).toBeTruthy()
   })
 
+  it('opens from the person card and records a linked partial payment across months', async () => {
+    const currentItem = {
+      ...OPEN_OWED_ITEM,
+      reason: 'Dinner split',
+      created_at: new Date().toISOString(),
+    }
+    const earlierItem = {
+      ...OPEN_OWED_ITEM,
+      id: 8,
+      person: ' maria ',
+      reason: 'Earlier expense',
+      amount_total: '10.00',
+      amount_remaining: '10.00',
+      created_at: '2025-01-01T00:00:00Z',
+    }
+    mocks.listOwedItems.mockResolvedValue([currentItem, earlierItem])
+    mocks.listTransactions.mockResolvedValue([
+      { id: 21, date: '2026-07-07', description: 'Incoming transfer', amount: '15.00', currency: 'EUR' },
+    ])
+    mocks.createOwedPayment.mockImplementation(async () => {
+      mocks.listOwedItems.mockResolvedValue([
+        { ...currentItem, status: 'partially_paid', amount_paid: '5.00', amount_remaining: '35.00' },
+      ])
+      return { unallocated_amount: '0.00' }
+    })
+
+    const user = userEvent.setup()
+    render(<OwedPage />)
+    const period = screen.getByRole('radiogroup', { name: 'Owed items period' })
+    const currentMonth = within(period).getAllByRole('radio').find((option) => option.textContent !== 'All')!
+    await user.click(currentMonth)
+    await user.click(await screen.findByRole('button', { name: 'Record payment from Maria' }))
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Record payment' }))
+    expect(dialog.getByLabelText('Who paid you?')).toHaveValue('Maria')
+    await user.type(dialog.getByLabelText('Amount received'), '15')
+    expect(within(dialog.getByRole('list')).getByText('Earlier expense')).toBeVisible()
+    expect(dialog.getByText('Balance after payment €35.00')).toBeVisible()
+    await user.click(dialog.getByText('Add a note or link a Money In transaction'))
+    await user.selectOptions(dialog.getByLabelText('Linked Money In'), '21')
+    await user.click(dialog.getByRole('button', { name: 'Record payment' }))
+
+    expect(mocks.createOwedPayment).toHaveBeenCalledWith(expect.objectContaining({
+      person: 'Maria', amount: '15.00', linked_transaction_id: 21,
+    }))
+    expect(await screen.findByText('Payment recorded.')).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeVisible()
+    expect(screen.getAllByText('€35.00').length).toBeGreaterThan(0)
+    expect(mocks.updateOwedItem).not.toHaveBeenCalled()
+  })
+
   it('records a payment with a manual allocation', async () => {
     mocks.createOwedPayment.mockResolvedValue({ unallocated_amount: '0.00' })
     const user = userEvent.setup()

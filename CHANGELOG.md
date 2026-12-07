@@ -25,6 +25,11 @@ that's generated. The current running build's commit is shown in
 
 - Refine the Import layout with source cards, a styled file picker, and a clear primary action at each step.
 
+### Owed To Me
+
+- Record repayments directly from a person’s card on mobile. Review the allocation and remaining balance, including expenses outside the visible month filter.
+
+
 ### Import review
 
 - Separate file selection, review, confirmation and history. Review bank transactions alongside Trading 212 investment events with distinct skipped and FX states.

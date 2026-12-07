@@ -14,6 +14,7 @@ import {
 } from '../../utils/owedPaymentUtils'
 import { X } from 'lucide-react'
 import { Button, IconButton } from '../ui'
+import { StatusMessage } from '../StatusMessage'
 
 function getPaymentAmount(value: string) {
   return Math.abs(Number(value.replace(',', '.')))
@@ -27,6 +28,9 @@ function getPaymentAmount(value: string) {
 export function RecordPaymentModal({
   dialogRef,
   items,
+  isLoadingItems,
+  itemsError,
+  error,
   paymentLinkedTransactions,
   paymentForm,
   onClose,
@@ -38,6 +42,9 @@ export function RecordPaymentModal({
 }: {
   dialogRef: RefObject<HTMLDivElement | null>
   items: OwedItem[]
+  isLoadingItems: boolean
+  itemsError: string | null
+  error: string | null
   paymentLinkedTransactions: Transaction[]
   paymentForm: PaymentFormState
   onClose: () => void
@@ -48,6 +55,8 @@ export function RecordPaymentModal({
   isSubmitting?: boolean
 }) {
   const amount = getPaymentAmount(paymentForm.amount)
+  const people = getPaymentPeople(items)
+  const personUnavailable = Boolean(paymentForm.person) && !people.includes(paymentForm.person)
   const automaticAllocations = getAutoAllocationPreview(
     items,
     paymentForm.person,
@@ -61,6 +70,8 @@ export function RecordPaymentModal({
     ? manualAllocationTotal
     : getAllocationTotal(automaticAllocations)
   const leftoverAmount = Math.max(amount - allocatedAmount, 0)
+  const totalRemaining = paymentAllocationItems.reduce((total, item) => total + Number(item.amount_remaining), 0)
+  const remainingAfterPayment = Math.max(totalRemaining - allocatedAmount, 0)
   const fullyPaidCount = automaticAllocations.filter(
     ({ item, amount: allocationAmount }) => allocationAmount >= Number(item.amount_remaining),
   ).length
@@ -80,7 +91,7 @@ export function RecordPaymentModal({
             <p className="record-payment-eyebrow">Repayment received</p>
             <h2 id="record-payment-title">Record payment</h2>
             <p className="muted small">
-              Enter the cash received and we’ll settle the oldest open items automatically.
+              Apply a repayment to the oldest open items, or choose the items yourself.
             </p>
           </div>
           <IconButton
@@ -88,18 +99,26 @@ export function RecordPaymentModal({
             label="Close dialog"
             size="sm"
             onClick={onClose}
+            disabled={isSubmitting}
           />
         </div>
+
+        {isLoadingItems && <p className="status status-info" role="status">Loading open items…</p>}
+        <StatusMessage error={itemsError ?? error} />
 
         <div className="form-row">
           <label>
             Who paid you?
             <select
               value={paymentForm.person}
+              disabled={isLoadingItems || Boolean(itemsError) || isSubmitting}
               onChange={(event) => onUpdatePerson(event.target.value)}
             >
               <option value="">Choose person</option>
-              {getPaymentPeople(items).map((person) => (
+              {personUnavailable && (
+                <option value={paymentForm.person}>{paymentForm.person}</option>
+              )}
+              {people.map((person) => (
                 <option key={person} value={person}>
                   {person}
                 </option>
@@ -170,7 +189,7 @@ export function RecordPaymentModal({
           </label>
         )}
 
-        {paymentForm.person && amount > 0 && (
+        {paymentForm.person && amount > 0 && !isLoadingItems && !itemsError && (
           <section className="modal-transaction-summary record-payment-plan" aria-live="polite">
             <div>
               <strong>{hasManualAllocations ? 'Custom payment plan' : 'Automatic payment plan'}</strong>
@@ -179,9 +198,9 @@ export function RecordPaymentModal({
                   ? 'Only the amounts entered below will be applied.'
                   : 'Oldest open items are paid first.'}
               </p>
-              {automaticAllocations.length === 0 ? (
+              {paymentAllocationItems.length === 0 ? (
                 <p className="muted small">No open owed items for this person.</p>
-              ) : !hasManualAllocations && (
+              ) : !hasManualAllocations && automaticAllocations.length > 0 && (
                 <ul className="record-payment-plan-items">
                   {automaticAllocations.map(({ item, amount: allocationAmount }) => (
                     <li key={item.id}>
@@ -198,6 +217,7 @@ export function RecordPaymentModal({
               )}
             </div>
             <strong>{formatMoney(allocatedAmount.toFixed(2))}</strong>
+            <p className="muted small">Balance after payment {formatMoney(remainingAfterPayment.toFixed(2))}</p>
             {leftoverAmount > 0 && (
               <p className="record-payment-leftover">
                 {formatMoney(leftoverAmount.toFixed(2))} left unallocated
@@ -292,7 +312,7 @@ export function RecordPaymentModal({
         </details>
 
         <div className="modal-actions">
-          <Button type="button" onClick={onClose}>
+          <Button type="button" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button
@@ -300,6 +320,7 @@ export function RecordPaymentModal({
             variant="primary"
             onClick={onSubmit}
             loading={isSubmitting}
+            disabled={isLoadingItems || Boolean(itemsError) || personUnavailable}
           >
             {isSubmitting ? 'Recording payment' : 'Record payment'}
           </Button>
