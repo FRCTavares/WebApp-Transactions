@@ -448,3 +448,29 @@ which is why dark mode
     flex-direction: column;
   }
 }
+
+.investment-refresh {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.investments-page .investment-maintenance {
+  padding: var(--space-4);
+}
+
+.investment-maintenance summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.investment-maintenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.investment-maintenance-actions p {
+  margin: var(--space-1) 0 0;
+}

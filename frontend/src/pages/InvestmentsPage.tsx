@@ -18,11 +18,13 @@ import type { ManualInvestmentEventFormState } from '../components/investments/M
 import type { InvestmentPosition } from '../types/api'
 import { useInvestmentData } from '../hooks/useInvestmentData'
 import {
+  countPendingInvestmentFx,
   getDefaultYahooSymbol,
   getEventCount,
   getInvestmentTotals,
   getMarketDataLabel,
   getPositionCurrency,
+  getValuationCoverage,
 } from '../utils/investmentsPageUtils'
 import { Button, Modal, PageHeader } from '../components/ui'
 
@@ -49,49 +51,45 @@ export function InvestmentsPage() {
 
   const {
     events,
+    eventsAvailable,
     isInitialDataLoading,
     isMonthlySeriesLoading,
     monthlySeries,
     monthlySeriesError,
     positions,
+    positionsAvailable,
     realisedGains,
     reloadAfterMutation,
   } = useInvestmentData({
     chartMonths,
-    onBeforeLoad: () => {
-      setError(null)
-      setMessage(null)
-    },
     onError: setError,
     onWarning: setDataWarning,
   })
 
+  const priceRequests = positions
+    .map(position => ({ position, symbol: getDefaultYahooSymbol(position).trim() }))
+    .filter(request => request.symbol)
+  const pendingFx = countPendingInvestmentFx(events)
+  const priceBlocker = isInitialDataLoading ? 'Loading holdings…'
+    : !positionsAvailable ? 'Holdings could not be loaded.'
+      : positions.length === 0 ? 'No open holdings.'
+        : priceRequests.length === 0 ? 'No price symbols available for these holdings.' : null
+  const fxBlocker = isInitialDataLoading ? 'Loading investment events…'
+    : !eventsAvailable ? 'Investment events could not be loaded.'
+      : pendingFx === 0 ? 'No pending FX rates.' : null
+  const maintenanceBusy = isFetchingMarketData || isBackfillingHistory || isResolvingFx
+
   async function refreshAllMarketData() {
+    if (priceBlocker || maintenanceBusy) return
+
     setError(null)
     setMessage(null)
-
-    if (positions.length === 0) {
-      setError('No open positions to refresh.')
-      return
-    }
-
-    const requests = positions
-      .map((position) => ({
-        position,
-        symbol: getDefaultYahooSymbol(position),
-      }))
-      .filter((request) => request.symbol.trim())
-
-    if (requests.length === 0) {
-      setError('No Yahoo symbols could be inferred for the current positions.')
-      return
-    }
 
     setIsFetchingMarketData(true)
 
     try {
       const results = await Promise.allSettled(
-        requests.map((request) =>
+        priceRequests.map((request) =>
           fetchLatestMarketPrice({
             symbol: request.symbol,
             ticker: request.position.ticker ?? null,
@@ -104,7 +102,7 @@ export function InvestmentsPage() {
       const failedLabels = results
         .map((result, index) => ({
           result,
-          label: getMarketDataLabel(requests[index].position),
+          label: getMarketDataLabel(priceRequests[index].position),
         }))
         .filter(({ result }) => result.status === 'rejected')
         .map(({ label }) => label)
@@ -112,13 +110,12 @@ export function InvestmentsPage() {
       const successCount = results.length - failedLabels.length
 
       if (failedLabels.length > 0) {
-        setMessage(`Updated ${successCount} of ${results.length} market prices.`)
-        setError(`Failed to update: ${failedLabels.join(', ')}`)
+        setError(`Updated ${successCount} of ${results.length} market prices. Could not update ${failedLabels.join(', ')}.`)
       } else {
         setMessage(`Updated ${successCount} market prices.`)
       }
 
-      reloadAfterMutation()
+      await reloadAfterMutation()
     } catch (caughtError: unknown) {
       setError(caughtError instanceof Error ? caughtError.message : 'Failed to refresh market data')
     } finally {
@@ -137,37 +134,24 @@ export function InvestmentsPage() {
    * just fills the gap for every held symbol at once.
    */
   async function backfillMarketHistory() {
+    if (priceBlocker || maintenanceBusy) return
+
     setError(null)
     setMessage(null)
 
-    if (positions.length === 0) {
-      setError('No open positions to backfill.')
-      return
-    }
-
-    const requests = positions
-      .map((position) => ({
-        position,
-        symbol: getDefaultYahooSymbol(position),
-      }))
-      .filter((request) => request.symbol.trim())
-
-    if (requests.length === 0) {
-      setError('No Yahoo symbols could be inferred for the current positions.')
-      return
-    }
-
     const today = new Date()
-    const start = new Date(today)
-    start.setMonth(start.getMonth() - (chartMonths - 1))
-    start.setDate(1)
-    const toIsoDate = (value: Date) => value.toISOString().slice(0, 10)
+    const start = new Date(today.getFullYear(), today.getMonth() - chartMonths + 1, 1)
+    const toIsoDate = (value: Date) => [
+      value.getFullYear(),
+      String(value.getMonth() + 1).padStart(2, '0'),
+      String(value.getDate()).padStart(2, '0'),
+    ].join('-')
 
     setIsBackfillingHistory(true)
 
     try {
       const results = await Promise.allSettled(
-        requests.map((request) =>
+        priceRequests.map((request) =>
           fetchMarketPriceHistory({
             symbol: request.symbol,
             ticker: request.position.ticker ?? null,
@@ -182,7 +166,7 @@ export function InvestmentsPage() {
       const failedLabels = results
         .map((result, index) => ({
           result,
-          label: getMarketDataLabel(requests[index].position),
+          label: getMarketDataLabel(priceRequests[index].position),
         }))
         .filter(({ result }) => result.status === 'rejected')
         .map(({ label }) => label)
@@ -195,17 +179,16 @@ export function InvestmentsPage() {
       const successCount = results.length - failedLabels.length
 
       if (failedLabels.length > 0) {
-        setMessage(
-          `Backfilled ${storedCount} daily prices for ${successCount} of ${results.length} positions.`,
+        setError(
+          `Backfilled ${storedCount} daily prices for ${successCount} of ${results.length} positions. Could not backfill ${failedLabels.join(', ')}.`,
         )
-        setError(`Failed to backfill: ${failedLabels.join(', ')}`)
       } else {
         setMessage(
           `Backfilled ${storedCount} daily prices across ${successCount} positions.`,
         )
       }
 
-      reloadAfterMutation()
+      await reloadAfterMutation()
     } catch (caughtError: unknown) {
       setError(
         caughtError instanceof Error
@@ -228,6 +211,8 @@ export function InvestmentsPage() {
    * this writes to financial records, so it should never happen implicitly.
    */
   async function resolvePendingFxRates() {
+    if (fxBlocker || maintenanceBusy) return
+
     setError(null)
     setMessage(null)
     setIsResolvingFx(true)
@@ -268,7 +253,7 @@ export function InvestmentsPage() {
         setMessage(`Resolved ${result.resolvable_count} FX rate(s).`)
       }
 
-      reloadAfterMutation()
+      await reloadAfterMutation()
     } catch (caughtError: unknown) {
       setError(
         caughtError instanceof Error
@@ -367,7 +352,7 @@ export function InvestmentsPage() {
         account: 'Manual',
       })
       setIsManualEventModalOpen(false)
-      reloadAfterMutation()
+      await reloadAfterMutation()
     } catch (caughtError: unknown) {
       setError(
         caughtError instanceof Error
@@ -391,37 +376,20 @@ export function InvestmentsPage() {
       <PageHeader
         title="Investments"
         actions={(
-          <>
-            <Button
-              type="button"
-              size="sm"
-              iconLeft={CircleCheck}
-              loading={isResolvingFx}
-              onClick={resolvePendingFxRates}
-              title="Resolve FX rates left pending on stored events, which block historical valuation"
-            >
-              {isResolvingFx ? 'Resolving…' : 'Resolve FX'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              iconLeft={History}
-              loading={isBackfillingHistory}
-              onClick={backfillMarketHistory}
-              title="Fetch daily closing prices for the charted window so the portfolio trend reflects real market movement"
-            >
-              {isBackfillingHistory ? 'Backfilling…' : 'Backfill'}
-            </Button>
+          <div className="investment-refresh">
             <Button
               type="button"
               size="sm"
               iconLeft={RefreshCw}
               loading={isFetchingMarketData}
+              disabled={Boolean(priceBlocker) || maintenanceBusy}
+              aria-describedby={priceBlocker ? 'investment-refresh-help' : undefined}
               onClick={refreshAllMarketData}
             >
               {isFetchingMarketData ? 'Refreshing…' : 'Refresh prices'}
             </Button>
-          </>
+            {priceBlocker && <span className="muted small" id="investment-refresh-help">{priceBlocker}</span>}
+          </div>
         )}
       />
 
@@ -439,20 +407,14 @@ export function InvestmentsPage() {
         </p>
       )}
 
-      <InvestmentPortfolioTrendChart
-        months={chartMonths}
-        series={monthlySeries}
-        error={monthlySeriesError}
-        isLoading={isMonthlySeriesLoading}
-        onMonthsChange={setChartMonths}
-      />
-
       <InvestmentSummaryCards
         eventCount={events.length}
         depositCount={depositCount}
         marketBuyCount={marketBuyCount}
         unmatchedDepositCount={unmatchedDepositCount}
         openPositionCount={positions.length}
+        coverage={getValuationCoverage(positions)}
+        coverageUnavailable={!positionsAvailable}
         costTotals={investmentTotals.costTotals}
         marketValueTotals={investmentTotals.marketValueTotals}
         unrealisedGainTotals={investmentTotals.unrealisedGainTotals}
@@ -462,7 +424,55 @@ export function InvestmentsPage() {
         }))}
       />
 
-      <InvestmentHoldingsOverview positions={positions} onAddTrade={openManualEventForm} />
+      <InvestmentPortfolioTrendChart
+        months={chartMonths}
+        series={monthlySeries}
+        error={monthlySeriesError}
+        isLoading={isMonthlySeriesLoading}
+        onMonthsChange={setChartMonths}
+      />
+
+      {(positionsAvailable || positions.length > 0) && (
+        <InvestmentHoldingsOverview positions={positions} onAddTrade={openManualEventForm} />
+      )}
+
+      <details className="content-card panel-card investment-maintenance">
+        <summary>Data maintenance</summary>
+        <div className="investment-maintenance-actions">
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              iconLeft={CircleCheck}
+              loading={isResolvingFx}
+              disabled={Boolean(fxBlocker) || maintenanceBusy}
+              aria-describedby="investment-fx-help"
+              onClick={resolvePendingFxRates}
+            >
+              {isResolvingFx ? 'Resolving…' : 'Resolve FX'}
+            </Button>
+            <p className="muted small" id="investment-fx-help">
+              {fxBlocker ?? `${pendingFx} investment ${pendingFx === 1 ? 'event needs' : 'events need'} a conversion rate.`}
+            </p>
+          </div>
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              iconLeft={History}
+              loading={isBackfillingHistory}
+              disabled={Boolean(priceBlocker) || maintenanceBusy}
+              aria-describedby="investment-backfill-help"
+              onClick={backfillMarketHistory}
+            >
+              {isBackfillingHistory ? 'Backfilling…' : 'Backfill prices'}
+            </Button>
+            <p className="muted small" id="investment-backfill-help">
+              {priceBlocker ?? `Fetch daily closing prices for the ${chartMonths}-month chart.`}
+            </p>
+          </div>
+        </div>
+      </details>
 
       {isManualEventModalOpen && (
         <Modal

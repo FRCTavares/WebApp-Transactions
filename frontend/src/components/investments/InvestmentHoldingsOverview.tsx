@@ -1,6 +1,6 @@
 import { Plus, TrendingUp } from 'lucide-react'
 import type { InvestmentPosition } from '../../types/api'
-import { formatMoney } from '../../utils/format'
+import { formatDate, formatMoney } from '../../utils/format'
 import { EmptyState, IconButton } from '../ui'
 import { formatFxSource, getFxSourceHint } from '../../utils/fxSourceLabels'
 
@@ -68,6 +68,7 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
 
       <div className="investment-holdings-grid">
         {sortedPositions.map((position, index) => {
+          const isValued = position.market_value !== null && Boolean(position.market_value_currency)
           const allocationPercentage = getAllocationPercentage(position, totalMarketValue)
 
           return (
@@ -97,7 +98,10 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
               </div>
 
               <div className="investment-holding-meta">
-                <span>{allocationPercentage.toFixed(0)}% of portfolio</span>
+                <span>
+                  {isValued ? `${allocationPercentage.toFixed(0)}% of valued holdings`
+                    : position.market_price === null ? 'Missing price' : 'Missing conversion rate'}
+                </span>
                 <span className={getGainClassName(position.unrealised_gain)}>
                   {position.unrealised_gain && position.market_value_currency
                     ? formatMoney(position.unrealised_gain, position.market_value_currency)
@@ -105,9 +109,11 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
                 </span>
               </div>
 
-              <div className="investment-holding-track">
-                <span style={{ width: `${Math.max(allocationPercentage, 3)}%` }} />
-              </div>
+              {isValued && (
+                <div className="investment-holding-track">
+                  <span style={{ width: `${allocationPercentage}%` }} />
+                </div>
+              )}
 
               <dl className="investment-holding-details">
                 <div>
@@ -124,7 +130,7 @@ export function InvestmentHoldingsOverview({ positions, onAddTrade }: Investment
                   <small className="muted">
                     {position.market_price_source ?? 'No valuation source'}
                     {position.market_price_fetched_at
-                      ? ` · ${new Date(position.market_price_fetched_at).toLocaleDateString()}`
+                      ? ` · checked ${formatDate(position.market_price_fetched_at.slice(0, 10))}`
                       : ''}
                   </small>
                 </div>
