@@ -1,0 +1,47 @@
+name: Verify Vault Import
+on:
+  push:
+    branches:
+      - codex/verify-vault-import-226
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SESSION_SECRET: synthetic-vault-import-ci-session-secret
+      E2E_TEST_EMAIL: fixture@example.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned backend dependencies
+        run: python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Verify the backend against disposable SQLite
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:////tmp/vault-import-backend.sqlite
+        run: |
+          python -m alembic upgrade head
+          python -m pytest -q
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Run desktop and phone Import checks
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test import.spec.ts monthly-review.spec.ts --project=chromium --project=mobile-chromium --workers=1
