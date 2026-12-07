@@ -25,7 +25,7 @@ test('reviews a Trading 212 import, shared expense and repayment across two mont
   })
   await page.getByRole('button', { name: 'Preview file' }).click()
   await expect(page.getByRole('heading', { name: 'Review Trading 212' })).toBeVisible()
-  await expect(page.getByText('Skipped (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText('Invalid rows (1)', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByLabel('Confirm reviewed rows').check()
   await page.getByRole('button', { name: 'Import 2 rows' }).click()

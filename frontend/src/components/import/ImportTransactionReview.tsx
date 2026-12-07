@@ -53,6 +53,7 @@ export function ImportTransactionReview({ rows, edits, categories, onSave }: Pro
                   <span className="import-review-row-main">
                     <strong>{description}</strong>
                     <span className="muted small">{formatDate(row.date)} · {category || 'Uncategorised'}{row.source_page ? ` · Page ${row.source_page}` : ''}</span>
+                    {row.fx_rate_source === 'pending' && <span className="small"><Badge tone="warning">EUR conversion required</Badge></span>}
                     {edit?.owed.map((share) => (
                       <span className="import-shared-text small" key={share.person}>
                         {share.person} owes {formatMoney(share.amount, row.currency)}

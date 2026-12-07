@@ -7,13 +7,16 @@ import { ImportPage } from '../src/pages/ImportPage'
 
 const mocks = vi.hoisted(() => ({
   commitImport: vi.fn(),
+  deleteImportBatch: vi.fn(),
+  previewImportBatchRollback: vi.fn(),
   listImportBatches: vi.fn(),
   previewImport: vi.fn(),
 }))
 
 vi.mock('../src/api/imports', () => ({
   commitImport: mocks.commitImport,
-  deleteImportBatch: vi.fn(),
+  deleteImportBatch: mocks.deleteImportBatch,
+  previewImportBatchRollback: mocks.previewImportBatchRollback,
   listImportBatches: mocks.listImportBatches,
   listImportBatchInvestmentEvents: vi.fn(),
   listImportBatchTransactions: vi.fn(),
@@ -34,11 +37,11 @@ describe('import preview workflow', () => {
       preview_id: 'preview-1',
       expires_at: '2026-07-19T16:00:00Z',
       source: 'revolut',
-      rows_total: 2,
+      rows_total: 3,
       rows_valid: 2,
       rows_duplicates: 1,
-      rows_invalid: 0,
-      invalid_rows: [],
+      rows_invalid: 1,
+      invalid_rows: [{ row_number: 3, error: 'Invalid amount' }],
       investment_events: [],
       transactions: [
         {
@@ -96,10 +99,13 @@ describe('import preview workflow', () => {
     await user.upload(screen.getByLabelText('File'), file)
     await user.click(screen.getByRole('button', { name: 'Preview file' }))
 
-    await user.click(await screen.findByText('Skipped (1)'))
+    await user.click(await screen.findByText('Already imported (1)'))
     expect(screen.getByText('Duplicate transactions')).toBeVisible()
     expect(screen.getByText(/EUR conversion required/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    expect(screen.getByText('Needs attention · 2')).toBeVisible()
+    expect(screen.getByText('Invalid amount')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh preview' })).toBeEnabled()
     expect(mocks.commitImport).not.toHaveBeenCalled()
   })
   it('commits a reviewed import with no blocking FX rows', async () => {
@@ -231,6 +237,40 @@ describe('import preview workflow', () => {
     expect(mocks.commitImport).toHaveBeenLastCalledWith('revolut', file, 'fresh', [{
       row_number: 2, description: 'Shared groceries', category: null, owed: [{ person: 'Ana', amount: '8' }],
     }])
+  })
+
+  it('shows rollback blockers, restores focus on cancel, and refreshes history after a conflict', async () => {
+    const user = userEvent.setup()
+    const batch = {
+      id: 17, filename: 'fixture.csv', source: 'revolut', imported_at: '2026-07-01',
+      status: 'success', rows_total: 1, rows_inserted: 1, rows_skipped: 0,
+    }
+    const impact = { transactions: 1, investment_events: 0, owed_items: 0, wealth_snapshots: 0 }
+    const blocker = 'An owed item still links to this transaction.'
+    mocks.listImportBatches.mockClear().mockResolvedValue([batch])
+    mocks.previewImportBatchRollback.mockReset()
+      .mockResolvedValueOnce({ ...impact, blockers: [blocker] })
+      .mockResolvedValueOnce({ ...impact, blockers: [] })
+    mocks.deleteImportBatch.mockReset().mockRejectedValue(new ApiError({
+      code: 'http', message: 'The import changed.', method: 'DELETE', path: '/api/import/batches/17', status: 409,
+    }))
+    render(<MemoryRouter initialEntries={['/import?view=history']}><ImportPage /></MemoryRouter>)
+
+    const trigger = await screen.findByRole('button', { name: 'Rollback' })
+    await user.click(trigger)
+    expect(await screen.findByText(blocker)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Roll back import' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(trigger).toHaveFocus()
+
+    await user.click(trigger)
+    await user.click(await screen.findByRole('button', { name: 'Roll back import' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The import changed.')
+    expect(screen.getByRole('button', { name: 'Roll back import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reload impact' })).toBeEnabled()
+    expect(mocks.deleteImportBatch).toHaveBeenCalledExactlyOnceWith(17, 1)
+    expect(mocks.listImportBatches).toHaveBeenCalledTimes(2)
+    expect(trigger).toBeVisible()
   })
 
 })

@@ -219,20 +219,39 @@ def test_bulk_category_updates_only_compatible_rows_in_the_batch(client, db_sess
         for name, direction in [("Coffee", "out"), ("Refund", "in"), ("Unrelated", "out")]
     ]
     outgoing.import_batch_id = incoming.import_batch_id = batch.id
+    private_batch = ImportBatch(
+        user_id="another-user", source="revolut", filename="private-bulk.csv",
+        rows_total=1, rows_inserted=1, rows_skipped=0, status="success",
+    )
+    db_session.add(private_batch)
+    db_session.flush()
+    unrelated.import_batch_id = private_batch.id
     db_session.commit()
-    assert client.post("/api/transaction-categories", json={
+    category = client.post("/api/transaction-categories", json={
         "name": "Dining", "direction": "out", "cashflow_type": "expense",
-    }).status_code == 201
+    })
+    assert category.status_code == 201
     url = "/api/transactions/commands/bulk-category"
     base = {"import_batch_id": batch.id, "category": "Dining"}
     assert client.post(url, json={**base, "transaction_ids": [outgoing.id, unrelated.id]}).status_code == 404
     assert client.post(url, json={**base, "transaction_ids": [outgoing.id, incoming.id]}).status_code == 400
+    assert client.post(url, json={
+        **base, "import_batch_id": private_batch.id, "transaction_ids": [unrelated.id],
+    }).status_code == 404
     assert client.get(f"/api/transactions/{outgoing.id}").json()["category"] is None
+    assert client.get(f"/api/transactions/{unrelated.id}").json()["category"] is None
     response = client.post(url, json={**base, "transaction_ids": [outgoing.id]})
     assert response.status_code == 200 and response.json() == {"updated": 1}
     item = client.get(f"/api/transactions/{outgoing.id}").json()
     assert item["category"] == "Dining"
     assert Decimal(item["amount"]) == Decimal("10")
+    assert item["date"] == "2026-06-05"
+    assert item["import_batch_id"] == batch.id
+    summary = client.get("/api/summary/categories?year=2026&month=6&direction=out")
+    assert summary.status_code == 200
+    dining = next(row for row in summary.json()["items"] if row["category"] == "Dining")
+    assert dining["count"] == 1
+    assert Decimal(dining["total"]) == Decimal("10")
     remaining = client.get("/api/transactions", params={
         "import_batch_id": batch.id, "uncategorised_only": True,
     })
