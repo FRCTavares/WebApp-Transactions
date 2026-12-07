@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Show portfolio valuation coverage, distinguish estimated historical values, and group investment repair actions in Data maintenance.
+
 - Expand compact mobile Activity rows to see details and actions. Show removable filters and restore the active query on navigation.
 - Show balance sources and available dates in Wealth. Open the correct account’s snapshot form from Update balance, including same-day edits.
 

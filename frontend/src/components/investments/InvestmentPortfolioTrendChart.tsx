@@ -92,7 +92,7 @@ function InvestmentPortfolioTrendPlaceholder({
         <div>
           <h2>Portfolio trend</h2>
           <p className="muted small">
-            Full available series from Trading 212 events and valuation prices.
+            Historical values from investment events and stored prices.
           </p>
         </div>
 
@@ -153,6 +153,8 @@ export function InvestmentPortfolioTrendChart({
     ?? points[points.length - 1]
   const latestMarketValue = latestPoint.marketValue
   const latestGain = latestPoint.gain
+  const latestValueLabel = latestMarketValue === null ? 'Recorded market value'
+    : latestPoint.isEstimated ? 'Latest recorded estimate' : 'Latest recorded value'
   const estimatedByMonth = new Map(
     points.map((point) => [point.month, point.isEstimated]),
   )
@@ -163,15 +165,16 @@ export function InvestmentPortfolioTrendChart({
         <div>
           <h2>Portfolio trend</h2>
           <p className="muted small">
-            Full available series from Trading 212 events and valuation prices.
+            Historical values from investment events and stored prices.
           </p>
         </div>
 
         <div className="investment-trend-current">
-          <span>{isLoading ? 'Updating trend…' : 'Latest portfolio value'}</span>
+          <span>{isLoading ? 'Updating trend…' : latestValueLabel}</span>
           <strong>
             {latestMarketValue === null ? '-' : formatMoney(latestMarketValue.toFixed(2))}
           </strong>
+          {latestMarketValue !== null && <small className="muted">{formatMonthLabel(latestPoint.month, 'long')}</small>}
           <small className={latestGain !== null && latestGain < 0 ? 'negative' : 'positive'}>
             {latestGain === null
               ? 'No value yet'

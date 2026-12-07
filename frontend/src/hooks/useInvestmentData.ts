@@ -47,12 +47,10 @@ type UseInvestmentDataOptions = {
   chartMonths: number
   onError: (message: string) => void
   onWarning: (message: string | null) => void
-  onBeforeLoad: () => void
 }
 
 export function useInvestmentData({
   chartMonths,
-  onBeforeLoad,
   onError,
   onWarning,
 }: UseInvestmentDataOptions) {
@@ -66,6 +64,8 @@ export function useInvestmentData({
 
   const [events, setEvents] = useState<InvestmentEvent[]>([])
   const [positions, setPositions] = useState<InvestmentPosition[]>([])
+  const [positionsAvailable, setPositionsAvailable] = useState(false)
+  const [eventsAvailable, setEventsAvailable] = useState(false)
   const [realisedGains, setRealisedGains] = useState<InvestmentRealisedGain[]>([])
   const [monthlySeries, setMonthlySeries] = useState<InvestmentMonthlySeriesPoint[]>(
     () => (
@@ -129,7 +129,6 @@ export function useInvestmentData({
   ])
 
   async function loadInvestmentData() {
-    onBeforeLoad()
     onWarning(null)
 
     const [
@@ -141,6 +140,9 @@ export function useInvestmentData({
       listInvestmentPositions(),
       listInvestmentRealisedGains(),
     ])
+
+    setPositionsAvailable(positionsResult.status === 'fulfilled')
+    setEventsAvailable(eventsResult.status === 'fulfilled')
 
     const requiredErrors: string[] = []
     const optionalErrors: string[] = []
@@ -202,8 +204,7 @@ export function useInvestmentData({
 
   function reloadAfterMutation() {
     invalidateHistoricalData()
-    loadInvestmentData()
-    void loadMonthlySeries(true)
+    return Promise.all([loadInvestmentData(), loadMonthlySeries(true)])
   }
 
   return {
@@ -213,6 +214,8 @@ export function useInvestmentData({
     monthlySeries,
     monthlySeriesError,
     positions,
+    positionsAvailable,
+    eventsAvailable,
     realisedGains,
     reloadAfterMutation,
   }

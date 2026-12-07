@@ -78,7 +78,12 @@
     margin-top: 10px;
   }
 
-  .investment-summary-grid > div {
+  .investments-page .investment-summary-grid .investment-summary-market-value,
+  .investments-page .investment-summary-grid .investment-summary-gain {
+    display: none;
+  }
+
+  .investment-summary-grid > article {
     padding: 12px;
     border-radius: 16px;
     background: var(--color-surface-sunken);

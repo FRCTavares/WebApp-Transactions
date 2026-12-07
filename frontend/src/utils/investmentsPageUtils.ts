@@ -81,6 +81,45 @@ export function getInvestmentTotals(positions: InvestmentPosition[]) {
   }
 }
 
+const PRICE_AGE_LIMIT_MS = 7 * 24 * 60 * 60 * 1_000
+
+export function getValuationCoverage(positions: InvestmentPosition[], now = Date.now()) {
+  let valued = 0
+  let missingPrice = 0
+  let missingFx = 0
+  let stale = 0
+  let oldestCheck: string | null = null
+
+  for (const position of positions) {
+    if (position.market_value !== null && position.market_value_currency) {
+      valued += 1
+    } else if (position.market_price === null) {
+      missingPrice += 1
+    } else if (position.market_fx_rate_to_eur === null) {
+      missingFx += 1
+    }
+
+    const checkedAt = position.market_price_fetched_at
+    if (checkedAt) {
+      const timestamp = Date.parse(checkedAt)
+      if (Number.isFinite(timestamp)) {
+        if (now - timestamp >= PRICE_AGE_LIMIT_MS) stale += 1
+        if (!oldestCheck || timestamp < Date.parse(oldestCheck)) oldestCheck = checkedAt
+      }
+    }
+  }
+
+  return { valued, missingPrice, missingFx, stale, oldestCheck }
+}
+
+export function countPendingInvestmentFx(events: InvestmentEvent[]) {
+  return events.filter(event =>
+    event.currency !== 'EUR' && (
+      Number(event.fx_rate_to_eur ?? 0) <= 0 || event.fx_rate_source === 'pending'
+    ),
+  ).length
+}
+
 export function getEventCount(events: InvestmentEvent[], eventType: string) {
   return events.filter((event) => event.event_type === eventType).length
 }

@@ -1,4 +1,5 @@
-import { formatMoney } from '../../utils/format'
+import { formatDate, formatMoney } from '../../utils/format'
+import type { getValuationCoverage } from '../../utils/investmentsPageUtils'
 
 export type InvestmentCurrencyTotal = {
   currency: string
@@ -11,6 +12,8 @@ type InvestmentSummaryCardsProps = {
   marketBuyCount: number
   unmatchedDepositCount: number
   openPositionCount: number
+  coverage: ReturnType<typeof getValuationCoverage>
+  coverageUnavailable: boolean
   costTotals: InvestmentCurrencyTotal[]
   marketValueTotals: InvestmentCurrencyTotal[]
   unrealisedGainTotals: InvestmentCurrencyTotal[]
@@ -57,15 +60,25 @@ export function InvestmentSummaryCards({
   marketBuyCount,
   unmatchedDepositCount,
   openPositionCount,
+  coverage,
+  coverageUnavailable,
   costTotals,
   marketValueTotals,
   unrealisedGainTotals,
   realisedGainTotals,
 }: InvestmentSummaryCardsProps) {
-  const primaryMarketValue = getFirstMoneyValue(marketValueTotals)
   const primaryCostBasis = getFirstMoneyValue(costTotals)
   const primaryGain = getFirstMoneyValue(unrealisedGainTotals)
   const gainClassName = getGainClassName(primaryGain?.amount ?? null)
+  const valueLabel = coverage.valued > 0 && coverage.valued < openPositionCount
+    ? 'Partial market value' : 'Market value'
+  const gainLabel = valueLabel === 'Partial market value' ? 'Partial unrealised gain' : 'Unrealised gain'
+  const coverageNotes = [
+    coverage.missingPrice > 0 ? `${coverage.missingPrice} missing a price` : null,
+    coverage.missingFx > 0 ? `${coverage.missingFx} missing a conversion rate` : null,
+    coverage.stale > 0 ? `${coverage.stale} price ${coverage.stale === 1 ? 'check' : 'checks'} at least 7 days old` : null,
+    coverage.oldestCheck ? `Oldest price check ${formatDate(coverage.oldestCheck.slice(0, 10))}` : null,
+  ].filter(Boolean)
 
   return (
     <section className="portfolio-snapshot investment-summary-card">
@@ -85,28 +98,30 @@ export function InvestmentSummaryCards({
         </div>
       </div>
 
+      <p className="muted small investment-coverage" role="status">
+        {coverageUnavailable ? 'Valuation coverage unavailable.'
+          : openPositionCount === 0 ? 'No open holdings to value.'
+            : [`${coverage.valued} of ${openPositionCount} positions valued`, ...coverageNotes].join(' · ')}
+      </p>
+
       <div className="investment-summary-mobile-hero">
-        <p className="muted small">Market value</p>
+        <p className="muted small">{valueLabel}</p>
         <strong>
-          {primaryMarketValue
-            ? formatMoney(String(primaryMarketValue.amount), primaryMarketValue.currency)
-            : '-'}
+          {formatCurrencyTotals(marketValueTotals)}
         </strong>
         <span className={gainClassName}>
-          {primaryGain
-            ? formatMoney(String(primaryGain.amount), primaryGain.currency)
-            : '-'} unrealised
+          {gainLabel} {formatCurrencyTotals(unrealisedGainTotals)}
         </span>
       </div>
 
       <div className="portfolio-metrics investment-summary-grid">
         <article className="investment-summary-market-value">
-          <span>Market value</span>
+          <span>{valueLabel}</span>
           <strong>{formatCurrencyTotals(marketValueTotals)}</strong>
         </article>
 
         <article className="investment-summary-gain">
-          <span>Unrealised gain</span>
+          <span>{gainLabel}</span>
           <strong className={gainClassName}>{formatCurrencyTotals(unrealisedGainTotals)}</strong>
         </article>
 
