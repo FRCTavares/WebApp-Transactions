@@ -66,3 +66,10 @@ class CategorySummaryResponse(BaseModel):
     month: int | None = None
     direction: str | None = None
     items: list[CategorySummaryItem]
+
+
+class DashboardFollowups(BaseModel):
+    uncategorised_in: int
+    uncategorised_out: int
+    outstanding_amount: Decimal
+    outstanding_people: int

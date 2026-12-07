@@ -1,258 +1,283 @@
-/* Dashboard redesign: clean native-app style. */
+.dashboard-mobile-category-transactions {
+  display: none;
+}
 
-/* These are aliases onto the semantic layer, not a private palette.
+@media (max-width: 800px) {
+  .dashboard-category-table-wrap,
+  .dashboard-category-detail-table-wrap {
+    display: none;
+  }
 
-   They previously held hardcoded light surface, border, and text values
-   and were never re-themed for dark - which is the direct reason dark mode
-   needed a component-by-component override list. Every dashboard rule using
-   var(--dashboard-*) now follows the theme for free.
+  .dashboard-mobile-category-transactions {
+    display: grid;
+    gap: var(--space-4);
+  }
 
-   `--dashboard-orange` and `--dashboard-red` were two
-   near-identical reds for the same "money out" idea; they collapse to one
-   role here. `--dashboard-surface` and `--dashboard-border` were dropped
-   because the Card primitive now owns every surface on this page. */
+  .dashboard-mobile-category-transaction,
+  .dashboard-mobile-category-empty {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .dashboard-mobile-category-transaction-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-5);
+  }
+
+  .dashboard-mobile-category-transaction-main strong {
+    color: var(--color-text);
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  .dashboard-mobile-category-transaction-main p {
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+    font-size: 12px;
+  }
+
+  .dashboard-mobile-category-transaction-main > strong {
+    white-space: nowrap;
+  }
+
+  .dashboard-mobile-category-transaction-meta {
+    display: flex;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+}
+
 .dashboard-page {
   --dashboard-muted: var(--color-text-muted);
   --dashboard-text: var(--color-text);
+  --dashboard-secondary: var(--color-dashboard-secondary);
   --dashboard-green: var(--color-positive);
-  --dashboard-green-soft: var(--color-positive-subtle);
-  --dashboard-orange: var(--color-negative);
-  --dashboard-orange-soft: var(--color-negative-subtle);
-  --dashboard-blue: var(--color-accent);
-  --dashboard-blue-soft: var(--color-accent-subtle);
-  --dashboard-red: var(--color-negative);
-  --dashboard-red-soft: var(--color-negative-subtle);
 
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
-.dashboard-page .dashboard-hero {
-  margin-bottom: 0.25rem;
-}
-
-.dashboard-page .dashboard-hero p {
-  color: var(--dashboard-muted);
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.dashboard-page .dashboard-hero h1 {
-  color: var(--dashboard-text);
-  font-size: clamp(2rem, 3vw, 2.6rem);
-  letter-spacing: -0.055em;
-}
-
-.dashboard-main-grid {
+.dashboard-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
-  gap: var(--space-5);
+  grid-template-areas:
+    "top top"
+    "spending trend"
+    "recent recent";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.dashboard-layout:has(.category-detail-panel) {
+  grid-template-areas:
+    "top top"
+    "spending trend"
+    "detail detail"
+    "recent recent";
+}
+
+.dashboard-top {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: var(--space-8);
   align-items: stretch;
 }
 
-/* Both panels track the taller one's height, and their bodies grow to fill
-   it so neither card ends in dead space. */
-.dashboard-main-grid > .dashboard-spending-panel,
-.dashboard-main-grid > .dashboard-recent-panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.dashboard-spending-panel .expense-chart-body {
-  flex: 1 1 auto;
-}
-
-.dashboard-recent-panel .dashboard-recent-list {
-  flex: 1 1 auto;
-  align-content: space-evenly;
-}
+.dashboard-spending-panel { grid-area: spending; }
+.monthly-trend { grid-area: trend; }
+.dashboard-recent-panel { grid-area: recent; }
+.dashboard-layout > .category-detail-panel { grid-area: detail; }
 
 .dashboard-panel-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.15rem 1.15rem 0;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
 }
 
-.dashboard-panel-header h2 {
+.dashboard-panel-header h2,
+.dashboard-followups h2 {
   margin: 0;
-  color: var(--dashboard-text);
-  font-size: 1.15rem;
-  letter-spacing: -0.035em;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
 }
 
-.dashboard-panel-header p {
-  margin: 0.3rem 0 0;
-  color: var(--dashboard-muted);
-  font-size: 0.88rem;
+.dashboard-muted {
+  color: var(--dashboard-secondary);
+  font-size: var(--text-sm);
 }
 
-/* The donut's own root. Its only call site is inside the `Card` above, so the
-   card owns the surface, border and radius and this is a layout body. The
-   inner padding sits on top of the card's and lines the panel heading up with
-   Recent transactions' heading beside it. */
-.dashboard-spending-panel .expense-chart-body {
+.dashboard-followups {
   display: grid;
-  grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
-  gap: var(--space-7);
-  align-items: start;
-  padding: var(--space-6);
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
-.dashboard-spending-panel .expense-chart-visual {
-  min-height: 0;
-  align-self: center;
+.dashboard-followup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 3.875rem;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  text-decoration: none;
 }
 
-.dashboard-spending-panel .expense-chart-list-header {
-  margin-bottom: 0.75rem;
+.dashboard-followup:hover { background: var(--color-surface-hover); }
+
+.dashboard-followup::before {
+  content: '';
+  width: 3px;
+  height: 1.75rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
 }
 
-.dashboard-spending-panel .expense-chart-list-header h3 {
+.dashboard-followup.is-review::before { background: var(--color-warning); }
+
+.dashboard-followup div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.dashboard-followup strong { font-weight: var(--weight-semibold); }
+
+.dashboard-followup small {
+  color: var(--dashboard-secondary);
+  font-size: var(--text-sm);
+}
+
+.dashboard-followup svg,
+.dashboard-text-action {
+  color: var(--color-accent-text);
+}
+
+.dashboard-text-action {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.dashboard-text-action:hover { text-decoration: underline; }
+
+.dashboard-text-action:focus-visible,
+.dashboard-followup:focus-visible,
+.dashboard-spending-row:focus-visible,
+.monthly-trend-month:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.dashboard-spending-total { color: var(--color-expense-text); }
+
+.dashboard-spending-list {
+  display: grid;
+  margin-top: var(--space-4);
+}
+
+.dashboard-spending-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  text-align: left;
+}
+
+.dashboard-spending-row:hover { background: var(--color-surface-hover); }
+
+.dashboard-spending-row > span:first-child { overflow-wrap: anywhere; }
+
+.dashboard-spending-measure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-spending-track {
+  grid-column: 1 / -1;
+  height: 0.3125rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-expense-subtle);
+}
+
+.dashboard-spending-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-expense);
+}
+
+.dashboard-empty-recent {
   margin: 0;
-  color: var(--dashboard-text);
-  font-size: 1.15rem;
-  letter-spacing: -0.035em;
-}
-
-.dashboard-spending-panel .expense-chart-list-header p {
-  margin-top: 0.3rem;
-}
-
-.dashboard-spending-panel .expense-chart-legend {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.dashboard-spending-panel .expense-chart-legend-row {
-  min-height: 3.1rem;
-  padding: 0.7rem 0.8rem;
-  border-color: var(--color-border);
-  border-radius: 0.9rem;
-  background: var(--color-surface-sunken);
-}
-
-.dashboard-spending-panel .expense-chart-legend-row:hover:not(:disabled) {
-  border-color: var(--color-accent-border);
-  background: var(--color-surface-hover);
-}
-
-.dashboard-recent-panel {
-  padding-bottom: var(--space-2);
-}
-
-.dashboard-recent-list {
-  display: grid;
-  padding: var(--space-4) var(--space-6) var(--space-6);
+  padding-block: var(--space-3);
 }
 
 .dashboard-recent-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-5);
   align-items: center;
+  gap: var(--space-5);
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--color-border);
 }
 
-.dashboard-recent-row:last-child {
-  border-bottom: 0;
-}
+.dashboard-recent-row:last-child { border-bottom: 0; }
 
 .dashboard-recent-main {
   display: grid;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-1);
 }
 
-.dashboard-recent-main > strong {
+.dashboard-recent-main > strong,
+.dashboard-recent-meta {
   overflow: hidden;
-  color: var(--dashboard-text);
-  font-size: 0.95rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dashboard-recent-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  color: var(--dashboard-muted);
-  font-size: 0.8rem;
+  color: var(--dashboard-secondary);
+  font-size: var(--text-xs);
 }
 
-.dashboard-recent-meta > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dashboard-recent-amount { font-variant-numeric: tabular-nums; }
+
+.dashboard-main-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
 }
 
-.dashboard-recent-reason {
-  flex: 1 1 auto;
-}
-
-.dashboard-recent-category {
-  flex: 0 0 auto;
-  color: var(--dashboard-text);
-  font-weight: 800;
-}
-
-.dashboard-recent-amount {
-  justify-self: end;
-  color: var(--dashboard-text);
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.dashboard-page .category-detail-panel {
-  padding: 1.1rem;
-}
-
-@media (max-width: 1180px) {
-
-  .dashboard-main-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 800px) {
-  .dashboard-page {
-    gap: 0.9rem;
-  }
-
-  .dashboard-panel {
-    border-radius: 1rem;
-  }
-
-  .dashboard-spending-panel .expense-chart-body {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-    padding: 1rem;
-  }
-
-  .dashboard-recent-reason {
-    display: none;
-  }
-}
-
-/* Extracted from index.css: dashboard-specific styles. */
-/* Dashboard section headers and loading panel. */
-.dashboard-section-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 2rem;
-}
-
-.dashboard-section-header h2 {
-  margin-bottom: 0.25rem;
-}
-
-/* Cold-start notice shown while the first dashboard fetch is in flight.
-   Sits above the skeletons rather than replacing the layout, so the page does
-   not jump when data lands. */
 .dashboard-loading-note {
   display: grid;
   gap: var(--space-1);
@@ -264,618 +289,32 @@
   color: var(--color-accent-text);
 }
 
-.dashboard-loading-note span {
-  font-size: var(--text-xs);
-}
+.dashboard-loading-note span { font-size: var(--text-xs); }
 
-/* Dashboard mobile category drilldown. */
-.dashboard-mobile-category-list,
-.dashboard-mobile-category-transactions {
-  display: none;
-}
-
-@media (max-width: 800px) {
-  .dashboard-category-table-wrap,
-  .dashboard-category-detail-table-wrap {
-    display: none;
+@media (max-width: 1000px) {
+  .dashboard-layout,
+  .dashboard-layout:has(.category-detail-panel) {
+    grid-template-areas:
+      "top"
+      "spending"
+      "detail"
+      "recent"
+      "trend";
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .dashboard-mobile-category-list {
-    display: grid;
-    gap: 8px;
+  .dashboard-layout:not(:has(.category-detail-panel)) {
+    grid-template-areas:
+      "top"
+      "spending"
+      "recent"
+      "trend";
   }
 
-  .dashboard-mobile-category-card {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-surface);
-    text-align: left;
+  .dashboard-top,
+  .dashboard-main-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .dashboard-mobile-category-card > div {
-    display: grid;
-    gap: 4px;
-  }
 
-  .dashboard-mobile-category-card > div:last-child {
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  .dashboard-mobile-category-card strong {
-    color: var(--color-text);
-    font-size: 14px;
-    line-height: 1.25;
-  }
-
-  .dashboard-mobile-category-card span {
-    color: var(--color-text-muted);
-    font-size: 12px;
-  }
-
-  .dashboard-mobile-category-transactions {
-    display: grid;
-    gap: 8px;
-  }
-
-  .dashboard-mobile-category-transaction,
-  .dashboard-mobile-category-empty {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-surface);
-  }
-
-  .dashboard-mobile-category-transaction-main {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .dashboard-mobile-category-transaction-main strong {
-    color: var(--color-text);
-    font-size: 14px;
-    line-height: 1.25;
-  }
-
-  .dashboard-mobile-category-transaction-main p {
-    margin: 3px 0 0;
-    color: var(--color-text-muted);
-    font-size: 12px;
-  }
-
-  .dashboard-mobile-category-transaction-main > strong {
-    white-space: nowrap;
-  }
-
-  .dashboard-mobile-category-transaction-meta {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .dashboard-section-header h2 {
-    font-size: 18px;
-  }
-}
-
-/* Dashboard expense chart. */
-.expense-chart-body {
-  display: grid;
-  grid-template-columns: minmax(220px, 320px) 1fr;
-  gap: 18px;
-  align-items: center;
-}
-
-.expense-chart-visual {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 220px;
-}
-
-.expense-chart-visual svg {
-  width: min(220px, 100%);
-  height: auto;
-  transform: rotate(-90deg);
-}
-
-.expense-chart-track {
-  stroke: var(--chart-track);
-}
-
-.expense-chart-slice {
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-}
-
-.expense-chart-slice:hover {
-  opacity: 0.82;
-}
-
-.expense-chart-centre {
-  position: absolute;
-  display: grid;
-  gap: 4px;
-  text-align: center;
-}
-
-.expense-chart-centre span {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.expense-chart-centre strong {
-  color: var(--color-text);
-  font-size: 22px;
-}
-
-.expense-chart-list {
-  display: grid;
-  gap: 12px;
-}
-
-.expense-chart-list h3 {
-  margin: 0 0 4px;
-  font-size: 18px;
-}
-
-.expense-chart-legend {
-  display: grid;
-  gap: 8px;
-}
-
-.expense-chart-legend-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-sunken);
-  text-align: left;
-}
-
-.expense-chart-legend-row:disabled {
-  cursor: default;
-  opacity: 1;
-}
-
-.expense-chart-legend-row > span {
-  display: grid;
-  gap: 2px;
-}
-
-.expense-chart-legend-row > span:last-child {
-  text-align: right;
-}
-
-.expense-chart-legend-row strong {
-  color: var(--color-text);
-  font-size: 14px;
-}
-
-.expense-chart-legend-row small {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.expense-chart-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 999px;
-}
-
-@media (max-width: 800px) {
-  .expense-chart-body {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .expense-chart-visual {
-    min-height: 132px;
-  }
-
-  .expense-chart-visual svg {
-    width: 132px;
-  }
-
-  .expense-chart-centre {
-    gap: 2px;
-  }
-
-  .expense-chart-centre span {
-    font-size: 10px;
-    letter-spacing: 0.04em;
-  }
-
-  .expense-chart-centre strong {
-    font-size: 16px;
-  }
-
-  .expense-chart-list {
-    gap: 9px;
-  }
-
-  .expense-chart-list h3,
-  .expense-chart-list-header p {
-    display: none;
-  }
-
-  .expense-chart-legend {
-    gap: 6px;
-  }
-
-  .expense-chart-legend-row {
-    gap: 8px;
-    padding: 8px;
-  }
-
-  .expense-chart-legend-row strong {
-    font-size: 13px;
-  }
-
-  .expense-chart-legend-row small {
-    font-size: 11px;
-  }
-
-  .dashboard-mobile-category-list {
-    display: none;
-  }
-}
-
-.expense-chart-list-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.expense-chart-actions {
-  flex: 0 0 auto;
-}
-
-.dashboard-chart-toggle {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface-sunken);
-}
-
-.dashboard-chart-toggle button {
-  min-height: 34px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.dashboard-chart-toggle button.active {
-  background: var(--color-accent-subtle);
-  color: var(--color-accent-text);
-}
-
-@media (max-width: 800px) {
-  .expense-chart-list-header {
-    display: grid;
-    gap: 8px;
-  }
-
-  .expense-chart-actions {
-    width: 100%;
-  }
-
-  .dashboard-chart-toggle {
-    width: 100%;
-  }
-
-  .dashboard-chart-toggle button {
-    min-height: 34px;
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   Cash flow panel — replaces the five metric cards and the "Monthly summary"
-   bar list, which showed the same four figures twice. One stacked bar shows
-   how the month's income divided into spending, investing and what was left.
-   --------------------------------------------------------------------------- */
-.cashflow-panel {
-  display: grid;
-  gap: var(--space-6);
-}
-
-.cashflow-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-6);
-}
-
-.cashflow-head h2 {
-  margin: 0;
-  color: var(--dashboard-text);
-  font-size: 1.15rem;
-  letter-spacing: -0.035em;
-}
-
-.cashflow-head > div:first-child p {
-  margin: var(--space-1) 0 0;
-}
-
-.cashflow-headline {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  text-align: right;
-}
-
-.cashflow-headline span {
-  color: var(--dashboard-muted);
-  font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.cashflow-headline strong {
-  color: var(--dashboard-text);
-  font-size: clamp(1.5rem, 2.2vw, 1.9rem);
-  line-height: 1;
-  letter-spacing: -0.05em;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-headline.is-positive strong {
-  color: var(--color-positive-text);
-}
-
-.cashflow-headline.is-negative strong {
-  color: var(--color-negative-text);
-}
-
-.cashflow-headline small {
-  color: var(--dashboard-muted);
-  font-size: 0.8rem;
-}
-
-.cashflow-inflow {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-}
-
-.cashflow-inflow span {
-  color: var(--dashboard-muted);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.cashflow-inflow strong {
-  color: var(--dashboard-text);
-  font-size: 1.1rem;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-bar {
-  display: flex;
-  gap: var(--space-1);
-  height: 0.9rem;
-  margin-top: calc(-1 * var(--space-3));
-  border-radius: var(--radius-full);
-  background: var(--chart-track);
-  overflow: hidden;
-}
-
-.cashflow-bar > span {
-  display: block;
-  width: var(--seg);
-  min-width: var(--space-1);
-  border-radius: var(--radius-sm);
-}
-
-.cashflow-seg-spent {
-  background: var(--dashboard-orange);
-}
-
-.cashflow-seg-invested {
-  background: var(--dashboard-blue);
-}
-
-.cashflow-seg-leftover {
-  background: var(--dashboard-green);
-}
-
-.cashflow-legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: var(--space-5) var(--space-8);
-}
-
-.cashflow-stat {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.cashflow-stat > span {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--dashboard-muted);
-  font-size: 0.85rem;
-  font-weight: 750;
-}
-
-.cashflow-stat > span i {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: var(--radius-full);
-}
-
-.cashflow-stat strong {
-  color: var(--dashboard-text);
-  font-size: 1.28rem;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-stat strong.is-positive {
-  color: var(--color-positive-text);
-}
-
-.cashflow-stat strong.is-negative {
-  color: var(--color-negative-text);
-}
-
-.cashflow-stat small {
-  color: var(--dashboard-muted);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
-
-.cashflow-goal {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-}
-
-.cashflow-goal-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.cashflow-goal-head span {
-  color: var(--dashboard-muted);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.cashflow-goal-head strong {
-  color: var(--dashboard-text);
-  font-size: 0.92rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-goal-track {
-  height: 0.55rem;
-  border-radius: var(--radius-full);
-  background: var(--chart-track);
-  overflow: hidden;
-}
-
-.cashflow-goal-track > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--dashboard-green);
-}
-
-.cashflow-warn {
-  color: var(--color-negative-text);
-  font-weight: 700;
-}
-
-.cashflow-perf {
-  display: grid;
-  gap: var(--space-1);
-  align-content: start;
-  padding-left: var(--space-6);
-  border-left: 1px solid var(--color-border);
-}
-
-.cashflow-perf span {
-  color: var(--dashboard-muted);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.cashflow-perf strong {
-  color: var(--dashboard-text);
-  font-size: 1.15rem;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.cashflow-perf.is-positive strong {
-  color: var(--color-positive-text);
-}
-
-.cashflow-perf.is-negative strong {
-  color: var(--color-negative-text);
-}
-
-.cashflow-perf small {
-  color: var(--dashboard-muted);
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-
-.dashboard-recent-amount.is-negative {
-  color: var(--color-negative-text);
-}
-
-.dashboard-recent-amount.is-positive {
-  color: var(--color-positive-text);
-}
-
-@media (max-width: 800px) {
-  .cashflow-head {
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .cashflow-headline {
-    justify-items: start;
-    text-align: left;
-  }
-
-  .cashflow-foot {
-    grid-template-columns: 1fr;
-    gap: var(--space-5);
-  }
-
-  .cashflow-perf {
-    padding-left: 0;
-    padding-top: var(--space-5);
-    border-left: 0;
-    border-top: 1px solid var(--color-border);
-  }
 }

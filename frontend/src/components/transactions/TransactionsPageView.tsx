@@ -41,6 +41,8 @@ export type TransactionsPageViewProps = {
   dataWarning: string | null
   isTransactionsLoading: boolean
   isBatchReview: boolean
+  isMonthlyReview: boolean
+  onlyUncategorised: boolean
   batch: ImportBatch | null
   bulkReview?: {
     onlyUncategorised: boolean
@@ -155,7 +157,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
   return (
     <section className={`app-page transactions-page transactions-page-${props.direction}`}>
       <PageHeader
-        title={props.isBatchReview ? "Review imported transactions" : props.direction === 'in' ? 'Money In' : 'Money Out'}
+        title={props.isBatchReview ? "Review imported transactions" : props.isMonthlyReview ? "Categorise transactions" : props.direction === 'in' ? 'Money In' : 'Money Out'}
         meta={
           <SegmentedControl
             label="Transaction direction"
@@ -211,6 +213,16 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
         </div>
       )}
 
+      {props.isMonthlyReview && (
+        <div className="panel-card">
+          <p>Uncategorised transactions for the selected month. Open a transaction to set its category.</p>
+          <div className="action-group">
+            <Link className="ui-button ui-button-secondary ui-button-sm" to="/dashboard">Back to dashboard</Link>
+            <Link className="ui-button ui-button-ghost ui-button-sm" to={props.direction === 'in' ? '/transactions?direction=in' : '/transactions'}>Show all transactions</Link>
+          </div>
+        </div>
+      )}
+
       {props.dataWarning && (
         <p className="status status-info" role="status">
           {props.dataWarning}
@@ -220,7 +232,7 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
       <TransactionFilters
         direction={props.direction}
         isBatchReview={props.isBatchReview}
-        onlyUncategorised={props.bulkReview?.onlyUncategorised}
+        onlyUncategorised={props.onlyUncategorised}
         filters={props.filters}
         categoryOptions={props.categoryOptions}
         onChange={props.onFilterChange}
@@ -326,8 +338,8 @@ export function TransactionsPageView(props: TransactionsPageViewProps) {
           categoryOptions={props.categoryOptions}
         />
       )}
-      {props.isBatchReview && !props.error && (props.batchPage > 0 || props.hasNextBatchPage) && (
-        <nav className="action-group" aria-label="Imported transaction pages">
+      {(props.isBatchReview || props.isMonthlyReview) && !props.error && (props.batchPage > 0 || props.hasNextBatchPage) && (
+        <nav className="action-group" aria-label={props.isBatchReview ? "Imported transaction pages" : "Uncategorised transaction pages"}>
           <Button disabled={props.isTransactionsLoading || props.batchPage === 0} onClick={() => props.onBatchPageChange(props.batchPage - 1)}>
             Previous page
           </Button>

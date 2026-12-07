@@ -13,6 +13,7 @@ from app.schemas.summary import (
     CategorySummaryItem,
     CategorySummaryResponse,
     CategoryTotal,
+    DashboardFollowups,
     MonthlySummary,
 )
 
@@ -186,6 +187,23 @@ class SummaryService:
             investment_goal_status=investment_goal_status,
             open_owed_amount=open_owed_amount,
             top_expense_categories=top_categories,
+        )
+
+    def get_dashboard_followups(
+        self, year: int, month: int, *, current_user: CurrentUser,
+    ) -> DashboardFollowups:
+        counts = self.repository.count_uncategorised_by_direction(
+            date(year, month, 1),
+            self._get_next_month_start(year, month),
+            user_id=current_user.id,
+        )
+        balances = self.repository.get_open_owed_balances(user_id=current_user.id)
+        people = {" ".join(person.split()).casefold() for person, amount in balances if amount > 0}
+        return DashboardFollowups(
+            uncategorised_in=counts.get("in", 0),
+            uncategorised_out=counts.get("out", 0),
+            outstanding_amount=sum((amount for _, amount in balances), Decimal("0.00")),
+            outstanding_people=len(people),
         )
 
     def get_category_summary(

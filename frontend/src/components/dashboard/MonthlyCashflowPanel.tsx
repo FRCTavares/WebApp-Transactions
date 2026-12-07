@@ -1,8 +1,8 @@
 import {
   useState,
-  type CSSProperties,
   type FormEvent,
 } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Button, Card } from '../ui'
 import { formatMoney } from '../../utils/format'
 import type { InvestmentMonthlyChange, MonthlySummary } from '../../types/api'
@@ -13,22 +13,6 @@ type MonthlyCashflowPanelProps = {
   monthLabel: string
   investmentChange: InvestmentMonthlyChange | null
   onSaveTripSavings: (amountEur: string | null) => Promise<void>
-}
-
-type Segment = {
-  key: string
-  label: string
-  amount: number
-  className: string
-}
-
-type Stat = {
-  key: string
-  label: string
-  amount: number
-  dot: string
-  tone: boolean
-  detail?: string
 }
 
 function toneClass(amount: number) {
@@ -94,90 +78,13 @@ export function MonthlyCashflowPanel({
   const [tripSavingsError, setTripSavingsError] = useState<string | null>(null)
   const [isSavingTripSavings, setIsSavingTripSavings] = useState(false)
 
-  const outflow = spent + tripSavings + (invested ?? 0)
-  const barBase = Math.max(moneyIn, outflow, 1)
-  const leftover = availableNet === null ? 0 : Math.max(0, availableNet)
-
-  const segments: Segment[] = [
-    { key: 'spent', label: 'Spent', amount: spent, className: 'cashflow-seg-spent' },
-    ...(invested !== null && invested > 0
-      ? [
-          {
-            key: 'invested',
-            label: 'Invested',
-            amount: invested,
-            className: 'cashflow-seg-invested',
-          },
-        ]
-      : []),
-    ...(tripSavings > 0
-      ? [
-          {
-            key: 'trip',
-            label: 'Trip savings',
-            amount: tripSavings,
-            className: 'cashflow-seg-trip',
-          },
-        ]
-      : []),
-    ...(leftover > 0
-      ? [
-          {
-            key: 'leftover',
-            label: 'Available net',
-            amount: leftover,
-            className: 'cashflow-seg-leftover',
-          },
-        ]
-      : []),
+  const stats = [
+    { key: 'income', label: 'Income', amount: moneyIn },
+    { key: 'spent', label: 'Spent', amount: -spent },
+    { key: 'invested', label: 'Invested', amount: invested === null ? null : -invested },
+    { key: 'trip', label: 'Trip savings', amount: -tripSavings },
   ]
-
-  const stats: Stat[] = [
-    {
-      key: 'income',
-      label: 'Income',
-      amount: moneyIn,
-      dot: 'cashflow-seg-leftover',
-      tone: false,
-    },
-    {
-      key: 'spent',
-      label: 'Spent',
-      amount: spent,
-      dot: 'cashflow-seg-spent',
-      tone: false,
-    },
-    ...(invested !== null
-      ? [
-          {
-            key: 'invested',
-            label: 'Invested',
-            amount: invested,
-            dot: 'cashflow-seg-invested',
-            tone: false,
-          },
-        ]
-      : []),
-    {
-      key: 'trip',
-      label: 'Trip savings',
-      amount: tripSavings,
-      dot: 'cashflow-seg-trip',
-      tone: false,
-      detail: tripSavingsDetail(summary),
-    },
-    ...(availableNet !== null
-      ? [
-          {
-            key: 'net',
-            label: 'Available net',
-            amount: availableNet,
-            dot: 'cashflow-seg-leftover',
-            tone: true,
-          },
-        ]
-      : []),
-  ]
+  const isDeficit = availableNet !== null && availableNet < 0
 
   const goalTarget = Number(summary.investment_goal_eur)
   const goalProgress =
@@ -236,81 +143,49 @@ export function MonthlyCashflowPanel({
   }
 
   return (
-    <Card as="section" padding="md" className="cashflow-panel">
-      <div className="cashflow-head">
-        <div>
-          <h2>Cash flow</h2>
-          <p className="muted small">How {monthLabel}&rsquo;s money moved</p>
-        </div>
-        <div className={`cashflow-headline ${availableNet === null ? 'is-neutral' : toneClass(availableNet)}`}>
-          <span>Available net</span>
-          <strong>{availableNet === null ? '—' : formatMoney(availableNet.toFixed(2))}</strong>
-          <small>after spending, investing and trip savings</small>
-        </div>
+    <Card as="section" padding="md" className={`cashflow-panel${isDeficit ? ' is-deficit' : ''}`} aria-labelledby="dashboard-cashflow-heading">
+      <div className="cashflow-headline">
+        <h2 id="dashboard-cashflow-heading">Left this month</h2>
+        <strong>{availableNet === null ? '—' : formatMoney(availableNet.toFixed(2))}</strong>
+        <small>
+          {availableNet === null ? 'Unavailable until investment cash flow is known.'
+            : isDeficit ? 'Recorded outflows exceeded income'
+            : 'Based on recorded income and outflows'}
+        </small>
       </div>
 
-      <div
-        className="cashflow-bar"
-        role="img"
-        aria-label={`Of ${formatMoney(moneyIn.toFixed(2))} in, ${formatMoney(
-          spent.toFixed(2),
-        )} spent${invested === null ? '' : `, ${formatMoney(invested.toFixed(2))} invested`}, ${formatMoney(
-          tripSavings.toFixed(2),
-        )} trip savings${leftover > 0 ? `, ${formatMoney(leftover.toFixed(2))} available` : ''}.`}
-      >
-        {segments.map((segment) => (
-          <span
-            key={segment.key}
-            className={segment.className}
-            style={{ '--seg': `${(segment.amount / barBase) * 100}%` } as CSSProperties}
-            title={`${segment.label}: ${formatMoney(segment.amount.toFixed(2))}`}
-          />
-        ))}
-      </div>
-
-      <div className="cashflow-legend">
+      <dl className="cashflow-legend">
         {stats.map((stat) => (
-          <div key={stat.key} className="cashflow-stat">
-            <span>
-              <i className={stat.dot} />
-              {stat.label}
-            </span>
-            <strong className={stat.tone ? toneClass(stat.amount) : undefined}>
-              {formatMoney(stat.amount.toFixed(2))}
-            </strong>
-            <small>
-              {stat.detail
-                ?? (moneyIn > 0
-                  ? `${Math.round((stat.amount / moneyIn) * 100)}% of money in`
-                  : '—')}
-            </small>
-            {stat.key === 'trip' && (
-              <button
-                type="button"
-                className="cashflow-trip-edit"
-                onClick={() => {
-                  if (isEditingTripSavings) {
-                    setIsEditingTripSavings(false)
-                    return
-                  }
-
-                  setTripSavingsDraft(
-                    summary.trip_savings_allocated_eur,
-                  )
-                  setTripSavingsError(null)
-                  setIsEditingTripSavings(true)
-                }}
-                aria-expanded={isEditingTripSavings}
-              >
-                {isEditingTripSavings ? 'Close' : 'Edit month'}
-              </button>
-            )}
+          <div key={stat.key} className={`cashflow-stat is-${stat.key}`}>
+            <dt><i className="cashflow-marker" aria-hidden="true" />{stat.label}</dt>
+            <dd className={stat.amount ? 'has-amount' : undefined}>
+              {stat.amount === null ? '—' : formatMoney((stat.amount || 0).toFixed(2))}
+            </dd>
           </div>
         ))}
+      </dl>
+
+      <div className="cashflow-actions">
+        <button
+          type="button"
+          className="dashboard-text-action"
+          onClick={() => {
+            if (!isEditingTripSavings) {
+              setTripSavingsDraft(summary.trip_savings_allocated_eur)
+              setTripSavingsError(null)
+            }
+            setIsEditingTripSavings(!isEditingTripSavings)
+          }}
+          aria-expanded={isEditingTripSavings}
+          aria-controls={isEditingTripSavings ? 'dashboard-trip-form' : undefined}
+        >
+          {isEditingTripSavings ? 'Close trip savings' : 'Edit trip savings'}
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
       </div>
 
       {isEditingTripSavings && (
-        <form className="cashflow-trip-form" onSubmit={handleTripSavingsSubmit}>
+        <form id="dashboard-trip-form" className="cashflow-trip-form" onSubmit={handleTripSavingsSubmit}>
           <label>
             <span>Trip savings for {monthLabel}</span>
             <input
@@ -346,6 +221,7 @@ export function MonthlyCashflowPanel({
             </Button>
           </div>
 
+          <p className="muted small">{tripSavingsDetail(summary)}</p>
           <p className="muted small">
             Zero explicitly records no trip savings for this month. “Use normal
             default” returns this month to its configured target.
@@ -359,47 +235,51 @@ export function MonthlyCashflowPanel({
         </form>
       )}
 
-      <div className="cashflow-foot">
-        <div className="cashflow-goal">
-          <div className="cashflow-goal-head">
-            <span>Investment goal</span>
-            <strong>{goalMessage(summary)}</strong>
-          </div>
-          <div
-            className="cashflow-goal-track"
-            role="progressbar"
-            aria-label="Monthly investment goal progress"
-            aria-valuemin={0}
-            aria-valuemax={goalTarget > 0 ? goalTarget : undefined}
-            aria-valuenow={invested === null ? undefined : Math.max(0, invested)}
-          >
-            <span style={{ width: `${goalProgress}%` }} />
-          </div>
-          <small className="muted">
-            {invested === null
-              ? 'Invested amount is temporarily unavailable.'
-              : `${formatMoney(invested.toFixed(2))} of ${formatMoney(summary.investment_goal_eur)}`}
-          </small>
-          {summary.investment_reconciliation_status === 'partial' && (
-            <small className="cashflow-warn" role="status">
-              Some investment funding is not fully reconciled.
-            </small>
-          )}
-        </div>
+      {summary.investment_reconciliation_status === 'partial' && (
+        <small className="cashflow-warn" role="status">
+          Some investment funding is not fully reconciled.
+        </small>
+      )}
 
-        <div className={`cashflow-perf ${perf === null ? 'is-neutral' : toneClass(perf)}`}>
-          <span>Investment performance</span>
-          <strong>
-            {perf === null
-              ? '—'
-              : `${perf >= 0 ? '+' : ''}${formatMoney(perf.toFixed(2))}`}
-          </strong>
-          <small>
-            {investmentChange?.is_estimated ? 'Estimated ' : ''}
-            unrealised market/FX — not part of cash flow
-          </small>
+      <details className="cashflow-details">
+        <summary>Investment details</summary>
+        <div className="cashflow-foot">
+          <div className="cashflow-goal">
+            <div className="cashflow-goal-head">
+              <span>Investment goal</span>
+              <strong>{goalMessage(summary)}</strong>
+            </div>
+            <div
+              className="cashflow-goal-track"
+              role="progressbar"
+              aria-label="Monthly investment goal progress"
+              aria-valuemin={0}
+              aria-valuemax={goalTarget > 0 ? goalTarget : undefined}
+              aria-valuenow={invested === null || goalTarget <= 0 ? undefined : Math.min(Math.max(0, invested), goalTarget)}
+            >
+              <span style={{ width: `${goalProgress}%` }} />
+            </div>
+            <small className="muted">
+              {invested === null
+                ? 'Invested amount is temporarily unavailable.'
+                : `${formatMoney(invested.toFixed(2))} of ${formatMoney(summary.investment_goal_eur)}`}
+            </small>
+          </div>
+
+          <div className={`cashflow-perf ${perf === null ? 'is-neutral' : toneClass(perf)}`}>
+            <span>Investment performance</span>
+            <strong>
+              {perf === null
+                ? '—'
+                : `${perf >= 0 ? '+' : ''}${formatMoney(perf.toFixed(2))}`}
+            </strong>
+            <small>
+              {investmentChange?.is_estimated ? 'Estimated ' : ''}
+              unrealised market/FX — not part of cash flow
+            </small>
+          </div>
         </div>
-      </div>
+      </details>
     </Card>
   )
 }

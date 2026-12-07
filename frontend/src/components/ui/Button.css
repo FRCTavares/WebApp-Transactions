@@ -60,6 +60,22 @@
   background: var(--color-positive-active);
 }
 
+.ui-button-accent {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+.ui-button-accent:hover:not(:disabled) {
+  border-color: var(--color-accent-hover);
+  background: var(--color-accent-hover);
+}
+
+.ui-button-accent:active:not(:disabled) {
+  border-color: var(--color-accent-active);
+  background: var(--color-accent-active);
+}
+
 .ui-button-secondary {
   border-color: var(--color-border-strong);
   background: var(--color-surface);

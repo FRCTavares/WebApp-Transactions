@@ -1,131 +1,86 @@
-.monthly-trend-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
+.monthly-trend {
+  min-width: 0;
 }
 
-.monthly-trend-header h2 {
-  margin: 0;
-  font-size: var(--text-lg);
-}
-
-.monthly-trend-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-.monthly-trend-dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-left: var(--space-3);
-  border-radius: 999px;
-}
-
-.monthly-trend-dot.is-in,
-.monthly-trend-bar.is-in {
-  background: var(--color-positive, #22c55e);
-}
-
-.monthly-trend-dot.is-out,
-.monthly-trend-bar.is-out {
-  background: var(--color-negative, #ef4444);
-}
-
-.monthly-trend-columns {
+.monthly-trend-plot {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: auto repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-top: var(--space-4);
 }
 
-.monthly-trend-column {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: center;
-  padding: var(--space-3) var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.monthly-trend-column:hover {
-  background: var(--color-surface-hover);
-}
-
-.monthly-trend-column.is-selected {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-subtle);
-}
-
-.monthly-trend-bars {
+.monthly-trend-zero {
   display: flex;
   align-items: flex-end;
-  justify-content: center;
-  gap: 0.3rem;
-  width: 100%;
-  height: 6.5rem;
+  padding-right: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+}
+
+.monthly-trend-month {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  text-align: center;
+}
+
+.monthly-trend-month:not(:disabled):hover { background: var(--color-surface-hover); }
+
+.monthly-trend-above,
+.monthly-trend-below {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.monthly-trend-above {
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--color-border-strong);
 }
 
 .monthly-trend-bar {
-  width: 32%;
-  max-width: 1.4rem;
-  min-height: 2px;
-  border-radius: 4px 4px 0 0;
+  flex-shrink: 0;
+  width: min(60%, 1.625rem);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--color-positive);
+  opacity: 0.62;
 }
 
-.monthly-trend-spent {
-  font-size: var(--text-sm);
-  font-weight: 650;
+.monthly-trend-month.is-deficit .monthly-trend-bar {
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--color-negative);
 }
 
-.monthly-trend-label {
+.monthly-trend-month[aria-pressed='true'] .monthly-trend-bar { opacity: 1; }
+
+.monthly-trend-label,
+.monthly-trend-value {
   color: var(--color-text-muted);
-  font-size: var(--text-xs, 0.75rem);
-  text-transform: capitalize;
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-@media (max-width: 800px) {
-  .monthly-trend-bars {
-    height: 4.5rem;
-  }
-
-  .monthly-trend-spent {
-    font-size: 0.7rem;
-  }
+.monthly-trend-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* A bar above the scale is cut with a notch so it reads as "more than this", not as the true height. */
-.monthly-trend-bar.is-cut {
-  position: relative;
+.monthly-trend-label { padding: var(--space-2) 0; }
+
+.monthly-trend-month[aria-pressed='true'] .monthly-trend-label {
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
 }
 
-.monthly-trend-bar.is-cut::after {
-  content: '';
-  position: absolute;
-  top: 0.35rem;
-  right: -1px;
-  left: -1px;
-  height: 0.25rem;
-  background: var(--color-surface);
-  transform: skewY(-12deg);
-}
-
-.monthly-trend-compact {
-  display: none;
-}
-
-@media (max-width: 800px) {
-  .monthly-trend-full {
-    display: none;
-  }
-
-  .monthly-trend-compact {
-    display: block;
-  }
+.monthly-trend-month[aria-pressed='true'] .monthly-trend-value {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
 }

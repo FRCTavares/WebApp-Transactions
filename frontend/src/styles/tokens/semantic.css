@@ -69,6 +69,7 @@
      muted text. */
   --color-text-secondary: var(--gray-600);
   --color-text-muted: var(--gray-500);
+  --color-dashboard-secondary: var(--color-text-secondary);
   /* Bespoke slate muted text used by the wealth summary cards; consolidate
      onto --color-text-muted in a future pass. */
   --color-text-muted-slate: var(--slate-500);

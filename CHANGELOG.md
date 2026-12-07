@@ -10,9 +10,25 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Carry the Dashboard’s cash-flow colors into the amounts, and use blue to identify the selected month and Owed shortcut.
+
+- Use a flat Dashboard summary surface and align both top cards on desktop.
+
+- Match Dashboard cards to Vault’s other screens and make empty recent-spending states more compact.
+
+- Redesign Dashboard with monthly cash flow, actionable follow-ups, spending shares, three recently recorded expenses, and a six-month cash-flow balance trend.
+- Review uncategorised transactions for the selected month directly from Dashboard.
+
+- Keep repeated bank transactions from the same statement and deduplicate them by occurrence on re-import.
+- Keep transaction edits when refreshing an expired preview and flag edits that cannot be carried forward.
+- Flag unreadable PDF pages and transaction rows with unrecognised columns.
+
+- Refine the Import layout with source cards, a styled file picker, and a clear primary action at each step.
+
 ### Owed To Me
 
 - Record repayments directly from a person’s card on mobile. Review the allocation and remaining balance, including expenses outside the visible month filter.
+
 
 ### Import review
 
