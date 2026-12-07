@@ -46,15 +46,6 @@
   display: grid;
   gap: var(--space-5);
   min-width: 0;
-  background:
-    linear-gradient(135deg, var(--color-accent-subtle), transparent 68%),
-    var(--color-surface);
-}
-
-.cashflow-panel.is-deficit {
-  background:
-    linear-gradient(135deg, var(--color-negative-subtle), transparent 68%),
-    var(--color-surface);
 }
 
 .cashflow-headline {

@@ -87,7 +87,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: var(--space-8);
-  align-items: start;
+  align-items: stretch;
 }
 
 .dashboard-spending-panel { grid-area: spending; }
@@ -118,6 +118,7 @@
 
 .dashboard-followups {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -315,8 +316,5 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dashboard-top {
-    align-items: stretch;
-  }
 
 }
