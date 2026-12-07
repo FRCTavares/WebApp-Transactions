@@ -181,6 +181,9 @@ class TransactionService:
             raise HTTPException(status_code=422, detail="Choose a category")
 
         db = self.repository.db
+        if ImportBatchRepository(db).get_by_id(payload.import_batch_id, user_id=current_user.id) is None:
+            raise HTTPException(status_code=404, detail="Import batch not found")
+
         transaction_ids = set(payload.transaction_ids)
         transactions = db.scalars(
             select(Transaction)

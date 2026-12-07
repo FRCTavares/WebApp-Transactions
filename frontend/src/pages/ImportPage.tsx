@@ -88,12 +88,6 @@ function getBatchStatusTone(status: string): BadgeTone {
   return BATCH_STATUS_TONE[status] ?? 'neutral'
 }
 
-function hasPendingFx(
-  rows: Array<{ is_duplicate: boolean; fx_rate_source: string | null }>,
-) {
-  return rows.some((row) => !row.is_duplicate && row.fx_rate_source === 'pending')
-}
-
 function getPendingFxRowNumbers(
   rows: Array<{ row_number: number; is_duplicate: boolean; fx_rate_source: string | null }>,
 ) {
@@ -157,6 +151,9 @@ export function ImportPage() {
   } | null>(null)
   const [isRollingBack, setIsRollingBack] = useState(false)
   const rollbackRequest = useRef(0)
+  const rollbackInFlight = useRef(false)
+  const historyRequest = useRef(0)
+  const batchRowsRequest = useRef(0)
   const [selectedBatch, setSelectedBatch] = useState<ImportBatch | null>(null)
   const [batchTransactions, setBatchTransactions] = useState<Transaction[]>([])
   const [batchInvestmentEvents, setBatchInvestmentEvents] = useState<InvestmentEvent[]>([])
@@ -182,6 +179,14 @@ export function ImportPage() {
   const duplicateInvestmentEvents = previewInvestmentEvents.filter(
     (event) => event.is_duplicate,
   )
+  const newTransactionHashes = new Set(newTransactions.map((row) => row.dedupe_hash))
+  const newEventHashes = new Set(newInvestmentEvents.map((row) => row.dedupe_hash))
+  const alreadyImportedTransactions = duplicateTransactions.filter((row) => !newTransactionHashes.has(row.dedupe_hash))
+  const alreadyImportedEvents = duplicateInvestmentEvents.filter((row) => !newEventHashes.has(row.dedupe_hash))
+  const repeatedTransactions = duplicateTransactions.filter((row) => newTransactionHashes.has(row.dedupe_hash))
+  const repeatedEvents = duplicateInvestmentEvents.filter((row) => newEventHashes.has(row.dedupe_hash))
+  const alreadyImportedCount = alreadyImportedTransactions.length + alreadyImportedEvents.length
+  const repeatedCount = repeatedTransactions.length + repeatedEvents.length
   const rowsToImportCount = newTransactions.length + newInvestmentEvents.length
   const pendingFxTransactionRows = getPendingFxRowNumbers(newTransactions)
   const unresolvedDepositRows = newInvestmentEvents
@@ -198,9 +203,10 @@ export function ImportPage() {
         !canRemainUnresolved(event),
     )
     .map((event) => event.row_number)
-  const hasBlockingPendingFxRows =
-    hasPendingFx(newTransactions) ||
-    blockingPendingFxEventRows.length > 0
+  const blockingFxCount = pendingFxTransactionRows.length + blockingPendingFxEventRows.length
+  const hasBlockingPendingFxRows = blockingFxCount > 0
+  const readyCount = rowsToImportCount - blockingFxCount
+  const attentionCount = (preview?.rows_invalid ?? 0) + blockingFxCount + repeatedCount
   const hasUnresolvedDeposits = unresolvedDepositRows.length > 0
   const canReview = rowsToImportCount > 0 && !hasBlockingPendingFxRows
   const draftEdits = Object.values(edits)
@@ -222,19 +228,22 @@ export function ImportPage() {
     (batch) => !HIDDEN_BATCH_SOURCES.includes(batch.source),
   )
   async function loadBatches() {
+    const request = ++historyRequest.current
     setHistoryError(null)
     setIsBatchesLoading(true)
 
     try {
-      setBatches(await listImportBatches())
+      const items = await listImportBatches()
+      if (request === historyRequest.current) setBatches(items)
     } catch (caughtError: unknown) {
+      if (request !== historyRequest.current) return
       setHistoryError(
         caughtError instanceof Error
           ? caughtError.message
           : 'Failed to load import history',
       )
     } finally {
-      setIsBatchesLoading(false)
+      if (request === historyRequest.current) setIsBatchesLoading(false)
     }
   }
 
@@ -285,7 +294,7 @@ export function ImportPage() {
           setEdits(kept)
           setMessage(missing > 0
             ? `Preview refreshed. ${missing} edited ${missing === 1 ? 'row was' : 'rows were'} changed or already imported. Review those rows again.`
-            : 'Preview refreshed. Your edits were kept.')
+            : Object.keys(kept).length ? 'Preview refreshed. Your edits were kept.' : 'Preview refreshed.')
         }
         setPreview(result)
         setNeedsFreshPreview(false)
@@ -350,10 +359,8 @@ export function ImportPage() {
       setMessage(null)
       setPreview(null)
       setIsCommitConfirmed(false)
-      setSelectedBatch(null)
-      setBatchTransactions([])
-      setBatchInvestmentEvents([])
-      loadBatches()
+      clearBatchRows()
+      void loadBatches()
     } catch (caughtError: unknown) {
       if (caughtError instanceof ApiError && [404, 409, 410].includes(caughtError.status ?? 0)) {
         setStep('review')
@@ -369,9 +376,23 @@ export function ImportPage() {
   }
 
 
+  function clearBatchRows() {
+    batchRowsRequest.current += 1
+    setSelectedBatch(null)
+    setBatchTransactions([])
+    setBatchInvestmentEvents([])
+    setBatchRowsError(null)
+    setIsLoadingBatchRows(false)
+  }
+
   async function handleSelectBatch(batch: ImportBatch) {
     setError(null)
     setMessage(null)
+    await loadBatchRows(batch)
+  }
+
+  async function loadBatchRows(batch: ImportBatch) {
+    const request = ++batchRowsRequest.current
     setSelectedBatch(batch)
     setBatchTransactions([])
     setBatchInvestmentEvents([])
@@ -383,6 +404,7 @@ export function ImportPage() {
       listImportBatchInvestmentEvents(batch.id),
     ])
 
+    if (request !== batchRowsRequest.current) return
     const rowErrors: string[] = []
 
     if (transactionsResult.status === 'fulfilled') {
@@ -404,6 +426,10 @@ export function ImportPage() {
     setIsLoadingBatchRows(false)
   }
 
+  function dismissRollback() {
+    if (!rollbackInFlight.current) closeRollback()
+  }
+
   function closeRollback() {
     rollbackRequest.current += 1
     setRollback(null)
@@ -423,8 +449,9 @@ export function ImportPage() {
   }
 
   async function handleDeleteBatch() {
-    if (!rollback?.impact || rollback.impact.blockers.length || isRollingBack) return
+    if (!rollback?.impact || rollback.impact.blockers.length || rollbackInFlight.current) return
     const { batch, impact } = rollback
+    rollbackInFlight.current = true
     setIsRollingBack(true)
     setError(null)
     setMessage(null)
@@ -434,21 +461,26 @@ export function ImportPage() {
         impact.transactions + impact.investment_events + impact.owed_items + impact.wealth_snapshots,
       )
       closeRollback()
-      setReviewBatch((value) => value?.id === batch.id ? null : value)
+      removeBatchFromView(batch.id)
       setMessage(`Import batch ${batch.id} rolled back.`)
-
-      if (selectedBatch?.id === batch.id) {
-        setSelectedBatch(null)
-        setBatchTransactions([])
-        setBatchInvestmentEvents([])
-      }
-
-      loadBatches()
     } catch (caughtError: unknown) {
       setRollback({ batch, error: caughtError instanceof Error ? caughtError.message : 'Failed to roll back import.' })
+      if (caughtError instanceof ApiError && caughtError.status === 404) {
+        removeBatchFromView(batch.id)
+      } else if (selectedBatch?.id === batch.id) {
+        void loadBatchRows(batch)
+      }
     } finally {
+      rollbackInFlight.current = false
       setIsRollingBack(false)
+      void loadBatches()
     }
+  }
+
+  function removeBatchFromView(batchId: number) {
+    setBatches((items) => items.filter((item) => item.id !== batchId))
+    setReviewBatch((value) => value?.id === batchId ? null : value)
+    if (selectedBatch?.id === batchId) clearBatchRows()
   }
 
   return (
@@ -521,23 +553,42 @@ export function ImportPage() {
         {preview && step === 'review' && <section className="panel-card import-preview-panel import-review-workspace">
           <div className="section-header">
             <div><h2>{source === 'trading212' ? 'Review Trading 212' : 'Review statement'}</h2><p className="muted small">{file?.name}</p></div>
-            <Badge tone={canReview ? 'positive' : 'warning'}>{rowsToImportCount} new</Badge>
           </div>
-          {!rowsToImportCount && <p className="status status-info">No new rows to import.</p>}
-          {hasBlockingPendingFxRows && <p className="status status-error" role="alert">
-            EUR conversion required · {pendingFxTransactionRows.length + blockingPendingFxEventRows.length} rows
-          </p>}
+          <div className="import-confirm-summary" aria-label="Preview row counts" role="group">
+            <Badge tone={readyCount ? 'positive' : 'neutral'}>New · {readyCount}</Badge>
+            <Badge>Already imported · {alreadyImportedCount}</Badge>
+            <Badge tone={attentionCount ? 'warning' : 'neutral'}>Needs attention · {attentionCount}</Badge>
+          </div>
+          {!rowsToImportCount && <p className="status status-info">No new rows to import. Choose another file to start a new import.</p>}
+          {hasBlockingPendingFxRows && <div className="status status-error" role="alert">
+            <p>EUR conversion is required before importing. Check these rows, then refresh the preview after the conversion is available.</p>
+            {pendingFxTransactionRows.length > 0 && <p>Transaction rows: {pendingFxTransactionRows.join(', ')}</p>}
+            {blockingPendingFxEventRows.length > 0 && <p>Investment event rows: {blockingPendingFxEventRows.join(', ')}</p>}
+          </div>}
           {!hasBlockingPendingFxRows && hasUnresolvedDeposits && <p className="status status-warning">
-            {unresolvedDepositRows.length} deposits awaiting a bank match
+            Deposits awaiting a bank match can still be imported. Review them later in Investments (rows {unresolvedDepositRows.join(', ')}).
           </p>}
-          {preview.rows_duplicates + preview.rows_invalid > 0 && <details className="import-skipped">
-            <summary>Skipped ({preview.rows_duplicates + preview.rows_invalid})</summary>
-            <PreviewTransactionsTable title="Duplicate transactions" transactions={duplicateTransactions} />
-            <PreviewInvestmentEventsTable title="Duplicate investment events" events={duplicateInvestmentEvents} />
+          {alreadyImportedCount > 0 && <details className="import-skipped">
+            <summary>Already imported ({alreadyImportedCount})</summary>
+            <p className="muted small">Each row below matches an existing record. Vault skips them automatically.</p>
+            <PreviewTransactionsTable title="Duplicate transactions" transactions={alreadyImportedTransactions} />
+            <PreviewInvestmentEventsTable title="Duplicate investment events" events={alreadyImportedEvents} />
+          </details>}
+          {repeatedCount > 0 && <details className="import-skipped">
+            <summary>Duplicates in this file ({repeatedCount})</summary>
+            <p className="muted small">Each row below matches another row in this file and will be skipped. Check the original statement if you expected a separate record.</p>
+            <PreviewTransactionsTable title="Repeated transactions" transactions={repeatedTransactions} />
+            <PreviewInvestmentEventsTable title="Repeated investment events" events={repeatedEvents} />
+          </details>}
+          {preview.rows_invalid > 0 && <details className="import-skipped" open>
+            <summary>Invalid rows ({preview.rows_invalid})</summary>
+            <p className="muted small">Vault skips these rows. Correct the source file and preview it again to import them.</p>
             <InvalidRowsTable rows={preview.invalid_rows} />
           </details>}
+          {newTransactions.some((row) => !(edits[row.row_number] ? edits[row.row_number].category : row.category)) &&
+            <p className="muted small">Uncategorised transactions can be imported and categorised later in Activity.</p>}
           <div inert={isPreviewing}>
-            <ImportTransactionReview rows={newTransactions} edits={edits} categories={categories}
+            <ImportTransactionReview key={preview.preview_id} rows={newTransactions} edits={edits} categories={categories}
               onSave={(edit) => setEdits((rows) => ({ ...rows, [edit.row_number]: edit }))} />
           </div>
           <PreviewInvestmentEventsTable title="Investment events" events={newInvestmentEvents} />
@@ -547,7 +598,7 @@ export function ImportPage() {
               setFile(null)
               resetPreview()
             }}>Choose file</Button>
-            {needsFreshPreview ? (
+            {needsFreshPreview || hasBlockingPendingFxRows ? (
               <Button variant="accent" size="lg" loading={isPreviewing} requiresOnline onClick={() => void handlePreview(true)}>
                 Refresh preview
               </Button>
@@ -568,7 +619,9 @@ export function ImportPage() {
             {newInvestmentEvents.length > 0 && <Badge>{newInvestmentEvents.length} investment events</Badge>}
             {renamedRows > 0 && <Badge>{renamedRows} renamed</Badge>}
             {owedShares > 0 && <Badge>{owedShares} owed {owedShares === 1 ? 'share' : 'shares'}</Badge>}
-            {preview.rows_duplicates + preview.rows_invalid > 0 && <Badge tone="warning">{preview.rows_duplicates + preview.rows_invalid} skipped</Badge>}
+            {alreadyImportedCount > 0 && <Badge>{alreadyImportedCount} already imported</Badge>}
+            {repeatedCount > 0 && <Badge tone="warning">{repeatedCount} repeated and skipped</Badge>}
+            {preview.rows_invalid > 0 && <Badge tone="warning">{preview.rows_invalid} invalid and skipped</Badge>}
           </div>
           <label className="checkbox-label">
             <input type="checkbox" checked={isCommitConfirmed} disabled={isCommitting}
@@ -719,10 +772,10 @@ export function ImportPage() {
       {rollback && (
         <Modal
           title="Roll back this import?"
-          onClose={closeRollback}
+          onClose={dismissRollback}
           isCloseDisabled={isRollingBack}
           footer={<>
-            <Button onClick={closeRollback} disabled={isRollingBack}>Cancel</Button>
+            <Button onClick={dismissRollback} disabled={isRollingBack}>Cancel</Button>
             {rollback.error && <Button onClick={() => void openRollback(rollback.batch)}>Reload impact</Button>}
             <Button
               variant="danger"

@@ -159,16 +159,13 @@ export function PreviewInvestmentEventsTable({
 }
 
 export function InvalidRowsTable({ rows }: { rows: ImportInvalidRow[] }) {
+  const [limit, setLimit] = useState(50)
   if (rows.length === 0) {
     return null
   }
 
   return (
     <section className="import-preview-section import-invalid-section">
-      <div className="import-preview-section-header">
-        <h2>Invalid rows</h2>
-        <span>{rows.length} rows</span>
-      </div>
       <div className="table-wrap">
         <table>
           <thead>
@@ -178,7 +175,7 @@ export function InvalidRowsTable({ rows }: { rows: ImportInvalidRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 50).map((row) => (
+            {rows.slice(0, limit).map((row) => (
               <tr key={`${row.row_number}-${row.error}`}>
                 <td>{row.row_number}</td>
                 <td>{row.error}</td>
@@ -188,9 +185,7 @@ export function InvalidRowsTable({ rows }: { rows: ImportInvalidRow[] }) {
         </table>
       </div>
 
-      {rows.length > 50 && (
-        <p className="muted small">Showing first 50 of {rows.length} invalid rows.</p>
-      )}
+      {limit < rows.length && <Button onClick={() => setLimit(limit + 50)}>Show more invalid rows</Button>}
     </section>
   )
 }

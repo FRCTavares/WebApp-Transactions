@@ -5,11 +5,12 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { BrowserRouter } from 'react-router'
+import { BrowserRouter, Link, MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TransactionsPage } from '../src/pages/TransactionsPage'
 
 const mocks = vi.hoisted(() => ({
+  bulkUpdateTransactionCategory: vi.fn(),
   createOwedSplitForTransaction: vi.fn(),
   createTransactionWithOwed: vi.fn(),
   deleteTransaction: vi.fn(),
@@ -23,7 +24,12 @@ const mocks = vi.hoisted(() => ({
   usePeriod: vi.fn(),
 }))
 
+vi.mock('../src/api/imports', () => ({
+  getImportBatch: vi.fn().mockRejectedValue(new Error('Import batch not found')),
+}))
+
 vi.mock('../src/api/transactions', () => ({
+  bulkUpdateTransactionCategory: mocks.bulkUpdateTransactionCategory,
   createOwedSplitForTransaction:
     mocks.createOwedSplitForTransaction,
   createTransactionWithOwed:
@@ -183,6 +189,56 @@ describe('transactions page workflows', () => {
     })
   })
 
+
+  it('clears unrelated rows immediately on navigation into an unavailable batch', async () => {
+    const user = userEvent.setup()
+    mocks.listTransactions.mockImplementation(async ({ import_batch_id }) => {
+      if (import_batch_id === 87) throw new Error('Import batch not found')
+      return [EXISTING_TRANSACTION]
+    })
+    render(<MemoryRouter initialEntries={['/transactions']}>
+      <Link to="/transactions?batch=87">Unavailable batch</Link>
+      <TransactionsPage />
+    </MemoryRouter>)
+
+    await screen.findAllByText('Grocery store')
+    await user.click(screen.getByRole('link', { name: 'Unavailable batch' }))
+    expect(screen.queryAllByText('Grocery store')).toHaveLength(0)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Import batch not found')
+    expect(mocks.listTransactions.mock.calls.filter(([filters]) => filters.import_batch_id === undefined)).toHaveLength(1)
+  })
+
+  it('retains the selected transaction and compatible category after a failed bulk save', async () => {
+    const user = userEvent.setup()
+    mocks.listTransactionCategories.mockResolvedValue([
+      { name: 'Dining', direction: 'out', cashflow_type: 'expense', is_active: true, sort_order: 0 },
+      { name: 'Archive', direction: 'out', cashflow_type: 'expense', is_active: false, sort_order: 1 },
+      { name: 'Salary', direction: 'in', cashflow_type: 'income', is_active: true, sort_order: 2 },
+    ])
+    mocks.bulkUpdateTransactionCategory.mockReset()
+      .mockRejectedValueOnce(new Error('Try again.'))
+      .mockResolvedValueOnce({ updated: 1 })
+    mocks.listTransactions.mockResolvedValueOnce([{ ...EXISTING_TRANSACTION, category: null }])
+      .mockResolvedValueOnce([{ ...EXISTING_TRANSACTION, category: 'Dining' }])
+    render(<MemoryRouter initialEntries={['/transactions?batch=17']}>
+      <TransactionsPage />
+    </MemoryRouter>)
+
+    const table = await screen.findByRole('table')
+    await user.click(within(table).getByRole('checkbox', { name: 'Select Grocery store' }))
+    const select = screen.getByLabelText('Category for selected transactions')
+    expect(within(select).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['Choose category', 'Dining'])
+    await user.selectOptions(select, 'Dining')
+    await user.click(screen.getByRole('button', { name: 'Apply category' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again.')
+    expect(within(table).getByRole('checkbox', { name: 'Select Grocery store' })).toBeChecked()
+    expect(select).toHaveValue('Dining')
+    await user.click(screen.getByRole('button', { name: 'Apply category' }))
+    expect(await screen.findByText('Category updated for 1 transaction.')).toBeVisible()
+    expect(await within(table).findByText('Dining')).toBeVisible()
+    expect(mocks.listTransactions).toHaveBeenLastCalledWith(expect.objectContaining({ import_batch_id: 17 }))
+  })
 
   it('announces transaction sort direction through the column headers', async () => {
     const user = userEvent.setup()

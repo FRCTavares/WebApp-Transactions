@@ -10,6 +10,9 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Show new, already imported, and invalid or blocked rows separately in Import preview, with actions for resolving them.
+- Clear Activity rows immediately when the import batch changes. Refresh history and open batch details after a rollback attempt.
+
 - Cancel pending Dashboard category requests when you change the selection, switch months, or leave the page.
 
 - Open accounts that need a monthly balance directly from Dashboard Follow-ups.

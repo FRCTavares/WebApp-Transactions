@@ -43,8 +43,22 @@ import { buildTransactionFilterUrl, getFiltersFromUrl, getImportBatchId } from '
 const BATCH_PAGE_SIZE = 100
 
 export function TransactionsPage() {
-  const { monthKey } = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
+  const batch = searchParams.get('batch')
+  return (
+    <TransactionsScope
+      key={batch === null ? 'activity' : `batch:${batch}`}
+      searchParams={searchParams}
+      setSearchParams={setSearchParams}
+    />
+  )
+}
+
+function TransactionsScope({ searchParams, setSearchParams }: {
+  searchParams: URLSearchParams
+  setSearchParams: ReturnType<typeof useSearchParams>[1]
+}) {
+  const { monthKey } = usePeriod()
   const batchParam = searchParams.get('batch')
   const isBatchReview = batchParam !== null
   const batchId = getImportBatchId(batchParam)
@@ -238,9 +252,7 @@ export function TransactionsPage() {
     const timeoutId = window.setTimeout(() => {
       setForm(getInitialFormState(direction, periodMonth))
       setEditForm(getInitialFormState(direction, periodMonth))
-      setError(null)
       setDataWarning(null)
-      setIsTransactionsLoading(true)
       setEditingTransaction(null)
       setIsCreateFormOpen(false)
       deletePreviewRequestIdRef.current += 1
