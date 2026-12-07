@@ -35,16 +35,28 @@ test('mobile Activity keeps the selected filters and expands details with the ke
 })
 
 test('Wealth opens the existing same-day snapshot and refreshes the balance', async ({ page, isMobile }) => {
+  const accountName = `Snapshot review ${test.info().project.name} ${Date.now()}`
   await page.goto('/wealth')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByLabel('Name', { exact: true }).fill(accountName)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('Wealth account created.')).toBeVisible()
+
   if (isMobile) {
-    await page.locator('.wealth-mobile-accounts details').filter({ hasText: /E2E Seed Account/ }).locator('summary').click()
+    await page.locator('.wealth-mobile-accounts details').filter({ hasText: accountName }).locator('summary').click()
   }
   const card = page.locator(isMobile ? '.wealth-mobile-account-item' : '.wealth-account-card')
-    .filter({ hasText: /E2E Seed Account/ })
-  await expect(card.getByText(/^Manual · /)).toBeVisible()
-  await card.getByRole('button', { name: /Update balance for E2E Seed Account/ }).click()
+    .filter({ hasText: accountName })
+  const updateBalance = card.getByRole('button', { name: `Update balance for ${accountName}` })
+  await updateBalance.click()
+  const createForm = page.getByRole('region', { name: 'Add wealth snapshot' })
+  await createForm.getByLabel('Balance').fill('5000.00')
+  await createForm.getByRole('button', { name: 'Create snapshot' }).click()
+  await expect(page.getByText('Wealth snapshot created.')).toBeVisible()
+
+  await updateBalance.click()
   const form = page.getByRole('region', { name: 'Edit wealth snapshot' })
-  await expect(form.getByLabel('Account', { exact: true }).locator('option:checked')).toHaveText(/E2E Seed Account/)
+  await expect(form.getByLabel('Account', { exact: true }).locator('option:checked')).toHaveText(`${accountName} (EUR)`)
   await expect(form.getByLabel('Balance')).toHaveValue('5000.00')
   await form.getByLabel('Balance').fill('5123.45')
   await form.getByRole('button', { name: 'Save snapshot' }).click()
