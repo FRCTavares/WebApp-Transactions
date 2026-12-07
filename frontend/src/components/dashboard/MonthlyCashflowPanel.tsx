@@ -156,9 +156,11 @@ export function MonthlyCashflowPanel({
 
       <dl className="cashflow-legend">
         {stats.map((stat) => (
-          <div key={stat.key} className="cashflow-stat">
-            <dt><i className={`cashflow-marker is-${stat.key}`} aria-hidden="true" />{stat.label}</dt>
-            <dd>{stat.amount === null ? '—' : formatMoney((stat.amount || 0).toFixed(2))}</dd>
+          <div key={stat.key} className={`cashflow-stat is-${stat.key}`}>
+            <dt><i className="cashflow-marker" aria-hidden="true" />{stat.label}</dt>
+            <dd className={stat.amount ? 'has-amount' : undefined}>
+              {stat.amount === null ? '—' : formatMoney((stat.amount || 0).toFixed(2))}
+            </dd>
           </div>
         ))}
       </dl>

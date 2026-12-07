@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Carry the Dashboard’s cash-flow colors into the amounts, and use blue to identify the selected month and Owed shortcut.
+
 - Use a flat Dashboard summary surface and align both top cards on desktop.
 
 - Match Dashboard cards to Vault’s other screens and make empty recent-spending states more compact.

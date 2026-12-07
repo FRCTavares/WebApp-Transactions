@@ -75,7 +75,11 @@
 
 .monthly-trend-label { padding: var(--space-2) 0; }
 
-.monthly-trend-month[aria-pressed='true'] .monthly-trend-label,
+.monthly-trend-month[aria-pressed='true'] .monthly-trend-label {
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+
 .monthly-trend-month[aria-pressed='true'] .monthly-trend-value {
   color: var(--color-text);
   font-weight: var(--weight-semibold);
