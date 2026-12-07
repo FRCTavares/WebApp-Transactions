@@ -525,6 +525,7 @@ export function OwedPage() {
               size="sm"
               type="button"
               iconLeft={Download}
+              requiresOnline
               onClick={handleExportCsv}
             >
               Export CSV

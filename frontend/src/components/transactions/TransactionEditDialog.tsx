@@ -153,7 +153,7 @@ export function TransactionEditDialog({
           <Button type="button" onClick={onCancel} disabled={isSaving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={isSaving}>
+          <Button requiresOnline type="submit" variant="primary" disabled={isSaving}>
             {isSaving ? 'Saving…' : 'Save changes'}
           </Button>
         </div>

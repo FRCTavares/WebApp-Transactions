@@ -302,6 +302,7 @@ export function SettingsPage({
               </p>
             )}
             <Button
+              requiresOnline
               type="submit"
               variant="primary"
               loading={preferencesLoading}
@@ -439,6 +440,7 @@ export function SettingsPage({
                   isDeleting ||
                   deleteConfirmation.trim().toLowerCase() !== accountEmail.toLowerCase()
                 }
+                requiresOnline
                 onClick={() => void handleDeleteAccount()}
               >
                 {isDeleting ? 'Deleting account…' : 'Permanently delete account'}

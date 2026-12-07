@@ -55,7 +55,7 @@ export function CategoryCreateForm({
           </select>
         </label>
 
-        <Button type="submit" variant="primary" disabled={isBusy}>
+        <Button requiresOnline type="submit" variant="primary" disabled={isBusy}>
           Add category
         </Button>
       </form>

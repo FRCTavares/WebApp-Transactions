@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { DashboardPage } from './pages/DashboardPage'
 import { TransactionsPage } from './pages/TransactionsPage'
@@ -17,8 +17,11 @@ import { OnboardingModal } from './components/OnboardingModal'
 import { PeriodProvider } from './context/PeriodContext'
 import { useAccessStatus } from './hooks/useAccessStatus'
 import { useAuth } from './hooks/useAuth'
-import { useOnlineStatus } from './hooks/useOnlineStatus'
+import { OnlineContext, useOnlineStatus } from './hooks/useOnlineStatus'
 import { usePresentationPreferences } from './hooks/usePresentationPreferences'
+import { emptyPageDataStatus, readPageDataStatus, subscribeToPageData, type PageDataStatus } from './api/pageDataStatus'
+import { useVaultAvailability } from './hooks/useVaultAvailability'
+import { OfflineNotice } from './components/OfflineNotice'
 import { deleteCurrentAccount } from './api/account'
 import type { AuthUser } from './auth/authContext'
 import { GoogleSignInButton } from './auth/GoogleSignInButton'
@@ -71,7 +74,13 @@ function getUserAvatarUrl(user: AuthUser | null) {
   return null
 }
 
-function App() {
+type AppConnection = {
+  isOnline: boolean
+  serverUnavailable: boolean
+  pageData: PageDataStatus
+}
+
+function AppContent({ isOnline, serverUnavailable, pageData }: AppConnection) {
   const location = useLocation()
   const navigate = useNavigate()
   const page = getPageFromPath(location.pathname)
@@ -88,7 +97,6 @@ function App() {
   } = useAuth()
   const presentation = usePresentationPreferences(!isAuthEnabled || Boolean(session))
   const accessStatus = useAccessStatus(isAuthEnabled && Boolean(session))
-  const isOnline = useOnlineStatus()
   const displayName = getUserDisplayName(user)
   const profileAvatarUrl = getUserAvatarUrl(user)
 
@@ -224,7 +232,7 @@ function App() {
   return (
     <PeriodProvider>
       <div className="app-shell">
-        {!presentation.isLoading && !presentation.preferences.has_completed_onboarding && (
+        {!presentation.isLoading && !presentation.error && !presentation.preferences.has_completed_onboarding && (
           <OnboardingModal preferences={presentation.preferences} onSave={presentation.save} />
         )}
 
@@ -239,12 +247,7 @@ function App() {
         />
 
         <main className={`app-main app-main-${page ?? 'not-found'}`}>
-          {!isOnline && (
-            <div className="backend-wake-notice offline-notice" role="status">
-              <strong>You're offline</strong>
-              <span>Showing the last data loaded on this device. New changes can't be saved until you're back online.</span>
-            </div>
-          )}
+          <OfflineNotice status={pageData} isOnline={isOnline} serverUnavailable={serverUnavailable} />
 
           {isBackendWakeNoticeVisible && page !== 'dashboard' && (
             <div className="backend-wake-notice" role="status">
@@ -315,4 +318,19 @@ function App() {
   )
 }
 
-export default App
+export default function App() {
+  const { pathname } = useLocation()
+  const isOnline = useOnlineStatus()
+  const pageData = useSyncExternalStore(
+    subscribeToPageData,
+    () => readPageDataStatus(pathname),
+    () => emptyPageDataStatus,
+  )
+  const serverUnavailable = useVaultAvailability(isOnline, pageData.hasConnectionFailure ? pageData : null)
+
+  return (
+    <OnlineContext.Provider value={isOnline && !serverUnavailable}>
+      <AppContent isOnline={isOnline} serverUnavailable={serverUnavailable} pageData={pageData} />
+    </OnlineContext.Provider>
+  )
+}

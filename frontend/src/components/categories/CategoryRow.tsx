@@ -67,7 +67,7 @@ export function CategoryRow({
       <div className="transaction-category-actions">
         {isEditing ? (
           <>
-            <Button type="button" size="sm" variant="primary" onClick={() => onSaveName(category)}>
+            <Button type="button" size="sm" variant="primary" requiresOnline onClick={() => onSaveName(category)}>
               Save
             </Button>
             <Button type="button" size="sm" onClick={onCancelEditing}>

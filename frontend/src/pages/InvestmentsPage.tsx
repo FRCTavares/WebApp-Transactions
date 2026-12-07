@@ -384,6 +384,7 @@ export function InvestmentsPage() {
               loading={isFetchingMarketData}
               disabled={Boolean(priceBlocker) || maintenanceBusy}
               aria-describedby={priceBlocker ? 'investment-refresh-help' : undefined}
+              requiresOnline
               onClick={refreshAllMarketData}
             >
               {isFetchingMarketData ? 'Refreshing…' : 'Refresh prices'}
@@ -447,6 +448,7 @@ export function InvestmentsPage() {
               loading={isResolvingFx}
               disabled={Boolean(fxBlocker) || maintenanceBusy}
               aria-describedby="investment-fx-help"
+              requiresOnline
               onClick={resolvePendingFxRates}
             >
               {isResolvingFx ? 'Resolving…' : 'Resolve FX'}
@@ -463,6 +465,7 @@ export function InvestmentsPage() {
               loading={isBackfillingHistory}
               disabled={Boolean(priceBlocker) || maintenanceBusy}
               aria-describedby="investment-backfill-help"
+              requiresOnline
               onClick={backfillMarketHistory}
             >
               {isBackfillingHistory ? 'Backfilling…' : 'Backfill prices'}
@@ -492,6 +495,7 @@ export function InvestmentsPage() {
                 type="button"
                 variant="primary"
                 loading={isSavingManualEvent}
+                requiresOnline
                 onClick={() => void submitManualInvestmentEvent()}
               >
                 Save position

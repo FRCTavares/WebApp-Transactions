@@ -204,6 +204,7 @@ export function MonthlyCashflowPanel({
 
           <div className="cashflow-trip-form-actions">
             <Button
+              requiresOnline
               type="submit"
               size="sm"
               variant="primary"
@@ -215,6 +216,7 @@ export function MonthlyCashflowPanel({
               type="button"
               size="sm"
               disabled={isSavingTripSavings}
+              requiresOnline
               onClick={() => void handleUseNormalDefault()}
             >
               Use normal default

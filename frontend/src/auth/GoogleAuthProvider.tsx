@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { setAccessTokenProvider, setUnauthorizedHandler } from '../api/client'
+import { clearPageDataStatus } from '../api/pageDataStatus'
 import { AuthContext, type AuthContextValue, type AuthSession } from './authContext'
 import { GOOGLE_CLIENT_ID } from './authMode'
 import { disableGoogleAutoSelect } from './googleIdentity'
@@ -12,6 +13,7 @@ import {
 } from './googleSession'
 
 async function clearOfflineApiCache() {
+  clearPageDataStatus()
   const registration = await navigator.serviceWorker?.getRegistration().catch(() => null)
   registration?.active?.postMessage({ type: 'CLEAR_API_CACHE' })
 }

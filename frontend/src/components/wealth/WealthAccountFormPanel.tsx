@@ -113,7 +113,7 @@ export function WealthAccountFormPanel({
       </div>
 
       <div className="action-group">
-        <Button type="button" variant="primary" onClick={onSubmit}>
+        <Button type="button" variant="primary" requiresOnline onClick={onSubmit}>
           {isEditing ? 'Save account' : 'Create account'}
         </Button>
         <Button type="button" onClick={onCancel}>

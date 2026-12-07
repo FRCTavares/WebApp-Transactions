@@ -1,3 +1,5 @@
+import { recordPageRead } from './pageDataStatus'
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000
@@ -12,6 +14,7 @@ export type ApiErrorCode =
   | 'http'
   | 'network'
   | 'timeout'
+  | 'offline'
 
 export type ApiRequestOptions = {
   headers?: HeadersInit
@@ -219,6 +222,16 @@ async function apiFetch(
     ...init
   } = options
   const method = getRequestMethod(init)
+  const isRead = method === 'GET'
+  const page = typeof window === 'undefined' ? null : window.location.pathname
+  if (!isRead && typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new ApiError({
+      code: 'offline',
+      message: 'Reconnect to Vault to continue. Try again when you’re back online.',
+      method,
+      path,
+    })
+  }
   const slowApiNoticeTimer = startSlowApiNoticeTimer()
   const {
     cleanup,
@@ -227,12 +240,26 @@ async function apiFetch(
   } = createCombinedSignal(externalSignal, timeoutMs)
 
   try {
-    return await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers: await buildHeaders(init.headers),
       signal,
     })
+    if (isRead && page && response.ok) {
+      const isCached = response.headers.get('X-Vault-Cached') === '1'
+      const cachedAt = Number(response.headers.get('X-Vault-Loaded-At'))
+      recordPageRead(page, path, {
+        availableAt: isCached ? cachedAt || null : Date.now(),
+        source: isCached ? 'cache' : 'live',
+      })
+    } else if (isRead && page && [502, 503, 504].includes(response.status)) {
+      recordPageRead(page, path, { availableAt: null, source: 'unavailable' })
+    }
+    return response
   } catch (error: unknown) {
+    if (isRead && page && !externalSignal?.aborted) {
+      recordPageRead(page, path, { availableAt: null, source: 'unavailable' })
+    }
     if (timeoutController.signal.aborted) {
       throw new ApiError({
         code: 'timeout',

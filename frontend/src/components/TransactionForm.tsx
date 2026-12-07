@@ -129,7 +129,7 @@ export function TransactionForm({
       {children}
 
       <div className="action-group">
-        <Button type="submit" variant="primary">
+        <Button requiresOnline type="submit" variant="primary">
           {direction ? `${submitLabel} ${direction === 'in' ? 'Money In' : 'Money Out'}` : submitLabel}
         </Button>
 

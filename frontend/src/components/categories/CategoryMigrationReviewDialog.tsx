@@ -243,6 +243,7 @@ export function CategoryMigrationReviewDialog({
               !isComplete ||
               preview.replacement_categories.length === 0
             }
+            requiresOnline
             onClick={handleSubmit}
           >
             {isSubmitting

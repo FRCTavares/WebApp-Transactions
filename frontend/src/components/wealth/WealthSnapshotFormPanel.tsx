@@ -126,7 +126,7 @@ export function WealthSnapshotFormPanel({
       </div>
 
       <div className="action-group">
-        <Button type="button" variant="primary" loading={isSaving} onClick={onSubmit}>
+        <Button type="button" variant="primary" loading={isSaving} requiresOnline onClick={onSubmit}>
           {isEditing ? 'Save snapshot' : 'Create snapshot'}
         </Button>
         <Button type="button" disabled={isSaving} onClick={onCancel}>
