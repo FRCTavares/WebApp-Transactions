@@ -68,8 +68,14 @@ class CategorySummaryResponse(BaseModel):
     items: list[CategorySummaryItem]
 
 
+class BalanceFollowup(BaseModel):
+    account_id: int
+    name: str
+
+
 class DashboardFollowups(BaseModel):
     uncategorised_in: int
     uncategorised_out: int
     outstanding_amount: Decimal
     outstanding_people: int
+    balances_to_update: list[BalanceFollowup]

@@ -1,5 +1,6 @@
 import { Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
 import { listInvestmentPositions } from '../api/investmentEvents'
 import { listOwedItems } from '../api/owed'
@@ -8,6 +9,7 @@ import {
   createWealthSnapshot,
   deleteWealthAccount,
   deleteWealthSnapshot,
+  getWealthAccount,
   listWealthAccounts,
   listWealthMonthlyTotals,
   listWealthSnapshots,
@@ -57,6 +59,8 @@ type WealthPageProps = {
 
 export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
 
+  const [search] = useSearchParams()
+  const balanceAccountParam = search.get('updateBalance')
   const { user } = useAuth()
   const cacheUserId = user?.id ?? 'local-default-user'
   const monthlyCacheKey = buildHistoricalCacheKey(
@@ -65,6 +69,8 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
   )
 
   const [accounts, setAccounts] = useState<WealthAccount[]>([])
+  const [linkedAccount, setLinkedAccount] = useState<WealthAccount | null>(null)
+  const [balanceLinkError, setBalanceLinkError] = useState<string | null>(null)
   const [snapshots, setSnapshots] = useState<WealthSnapshot[]>([])
   const [monthlyTotals, setMonthlyTotals] = useState<WealthMonthlyTotal[]>(
     () => readHistoricalData<WealthMonthlyTotal[]>(monthlyCacheKey) ?? [],
@@ -332,7 +338,7 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
     }
   }
 
-  function startSnapshotEdit(snapshot: WealthSnapshot) {
+  const startSnapshotEdit = useCallback((snapshot: WealthSnapshot) => {
     setEditingSnapshotId(snapshot.id)
     setSnapshotForm({
       snapshotDate: snapshot.snapshot_date,
@@ -346,7 +352,7 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
     setIsSnapshotFormOpen(true)
     setError(null)
     setMessage(null)
-  }
+  }, [])
 
   function cancelSnapshotEdit() {
     setEditingSnapshotId(null)
@@ -440,14 +446,11 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
     }
   }
 
-  function openBalanceUpdate(account: WealthAccount, latestSnapshot: WealthSnapshot | undefined) {
+  const openBalanceUpdate = useCallback((account: WealthAccount, latestSnapshot: WealthSnapshot | undefined) => {
     const initial = getInitialSnapshotForm()
-    const todaySnapshot = snapshots.find(snapshot =>
-      snapshot.account_id === account.id && snapshot.snapshot_date === initial.snapshotDate,
-    )
 
-    if (todaySnapshot) {
-      startSnapshotEdit(todaySnapshot)
+    if (latestSnapshot?.snapshot_date === initial.snapshotDate) {
+      startSnapshotEdit(latestSnapshot)
     } else {
       setEditingSnapshotId(null)
       setSnapshotForm({
@@ -461,7 +464,47 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
       setMessage(null)
     }
     requestAnimationFrame(() => snapshotFormRef.current?.focus())
-  }
+  }, [startSnapshotEdit])
+
+  useEffect(() => {
+    if (balanceAccountParam === null) return
+
+    const controller = new AbortController()
+    async function openLinkedBalance() {
+      const accountId = Number(balanceAccountParam)
+      setBalanceLinkError(null)
+      if (!Number.isSafeInteger(accountId) || accountId <= 0) {
+        setBalanceLinkError('This balance update link is invalid.')
+        return
+      }
+
+      try {
+        const [account, latest] = await Promise.all([
+          getWealthAccount(accountId, { signal: controller.signal }),
+          listWealthSnapshots({
+            account_id: accountId,
+            date_to: getInitialSnapshotForm().snapshotDate,
+            limit: 1,
+          }, { signal: controller.signal }),
+        ])
+        if (controller.signal.aborted) return
+        if (!account.is_active || account.value_source !== 'manual') {
+          setBalanceLinkError('This account no longer accepts manual balance updates.')
+          return
+        }
+        setLinkedAccount(account)
+        openBalanceUpdate(account, latest[0])
+      } catch {
+        if (!controller.signal.aborted) setBalanceLinkError('Could not open this balance update. Choose an account below.')
+      }
+    }
+
+    const timer = window.setTimeout(() => { void openLinkedBalance() }, 0)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [balanceAccountParam, openBalanceUpdate])
 
   function renderAccountBalanceCell(
     account: WealthAccount,
@@ -503,7 +546,14 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
         </span>
         {account.is_active && (
           <Button type="button" size="sm" aria-label={`Update balance for ${account.name}`}
-            onClick={() => { beforeAction?.(); openBalanceUpdate(account, latestSnapshot) }}>
+            onClick={() => {
+              beforeAction?.()
+              const today = getInitialSnapshotForm().snapshotDate
+              const todaySnapshot = snapshots.find(snapshot =>
+                snapshot.account_id === account.id && snapshot.snapshot_date === today,
+              )
+              openBalanceUpdate(account, todaySnapshot ?? latestSnapshot)
+            }}>
             Update balance
           </Button>
         )}
@@ -513,6 +563,9 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
 
   const latestByAccount = getLatestSnapshotByAccount(snapshots)
   const accountGroups = getAccountGroups(accounts)
+  const snapshotAccounts = linkedAccount && !accounts.some(account => account.id === linkedAccount.id)
+    ? [...accounts, linkedAccount]
+    : accounts
   const sortedSnapshots = [...snapshots].sort((left, right) => {
     return right.snapshot_date.localeCompare(left.snapshot_date) || right.id - left.id
   })
@@ -561,6 +614,7 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
         )}
       />
 
+      <StatusMessage error={balanceLinkError} />
       <StatusMessage error={error} message={message} />
 
       {dataWarning && (
@@ -599,10 +653,10 @@ export function WealthPage({ onOpenInvestments, onOpenOwed }: WealthPageProps) {
           panelRef={snapshotFormRef}
           isSaving={isSavingSnapshot}
           isEditing={editingSnapshotId !== null}
-          accounts={accounts.filter(account => account.value_source === 'manual' && (account.is_active || String(account.id) === snapshotForm.accountId))}
+          accounts={snapshotAccounts.filter(account => account.value_source === 'manual' && (account.is_active || String(account.id) === snapshotForm.accountId))}
           onUpdateField={updateSnapshotForm}
           onAccountChange={(accountId) => {
-            const account = accounts.find((item) => String(item.id) === accountId)
+            const account = snapshotAccounts.find((item) => String(item.id) === accountId)
 
             setSnapshotForm((currentForm) => ({
               ...currentForm,

@@ -445,6 +445,7 @@ export type DashboardFollowups = {
   uncategorised_out: number
   outstanding_amount: string
   outstanding_people: number
+  balances_to_update: Array<{ account_id: number; name: string }>
 }
 
 export type MonthlySummary = {

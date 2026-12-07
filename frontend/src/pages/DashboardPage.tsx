@@ -17,7 +17,7 @@ import type {
 } from '../types/api'
 import { formatMonthLabel } from '../utils/format'
 import { isFullyOwedTransaction } from '../utils/dashboardTransactions'
-import { getMonthDateRange } from '../utils/transactionPageHelpers'
+import { getMonthDateRange, getTodayDate } from '../utils/transactionPageHelpers'
 import { StatusMessage } from '../components/StatusMessage'
 import { SpendingBreakdown } from '../components/dashboard/SpendingBreakdown'
 import { DashboardFollowups } from '../components/dashboard/DashboardFollowups'
@@ -321,7 +321,7 @@ export function DashboardPage() {
               investmentChange={investmentMonthlyChange}
               onSaveTripSavings={handleSaveTripSavings}
             />
-            <DashboardFollowups totals={followups} />
+            <DashboardFollowups totals={followups} showBalanceReminders={monthKey === getTodayDate().slice(0, 7)} />
           </div>
 
           <SpendingBreakdown
