@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Clarify what the personal JSON export contains, how server recovery works, and where to find Categories.
+
 - Show when offline data was last loaded and flag screens that need a connection. Keep open forms and selected files ready to retry when the device reconnects.
 - Show unavailable exchange rates on holdings that need a currency conversion.
 

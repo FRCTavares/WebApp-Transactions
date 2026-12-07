@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getPersonalDataExport } from '../api/exportData'
 import { StatusMessage } from '../components/StatusMessage'
-import { Button, PageHeader } from '../components/ui'
+import { Button, Card, PageHeader } from '../components/ui'
 
 function getTimestampForFilename() {
   return new Date()
@@ -19,9 +19,11 @@ function downloadJsonFile(data: unknown, filename: string) {
 
   link.href = objectUrl
   link.download = filename
+  document.body.append(link)
   link.click()
-
-  URL.revokeObjectURL(objectUrl)
+  link.remove()
+  // Let the browser consume the download before releasing the Blob URL.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000)
 }
 
 function getTableCount(tables: Record<string, unknown[]>) {
@@ -44,9 +46,9 @@ export function ExportPage() {
       const filename = `f-transactions-export-${timestamp}.json`
 
       downloadJsonFile(data, filename)
-      setMessage(`Export downloaded. ${getTableCount(data.tables)} rows included.`)
-    } catch (caughtError: unknown) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Failed to export data.')
+      setMessage(`Download started. ${getTableCount(data.tables)} rows included.`)
+    } catch {
+      setError('Could not prepare your JSON export. Try again in a moment.')
     } finally {
       setIsExporting(false)
     }
@@ -55,59 +57,43 @@ export function ExportPage() {
   return (
     <section className="export-page">
       <PageHeader
-        title="Export / Backup"
-        description="Download a JSON backup of your personal data from the server."
+        title="Export"
+        description="Download a copy of the records from your Vault account."
       />
 
       <StatusMessage error={error} message={message} />
 
-      <section className="panel-card">
-        <div className="section-header">
-          <div>
-            <h2>Personal data export</h2>
-            <p className="muted small">
-              Includes transactions, owed items, wealth data, investment events, import batches, and rules.
-              Market price cache data is intentionally excluded.
-            </p>
+      <div className="export-sections">
+        <Card as="section" aria-labelledby="personal-export-heading">
+          <div className="section-header export-action">
+            <h2 id="personal-export-heading">Personal data export</h2>
+            <Button
+              type="button"
+              variant="primary"
+              loading={isExporting}
+              requiresOnline
+              onClick={handleDownloadExport}
+            >
+              {isExporting ? 'Preparing export…' : 'Download JSON export'}
+            </Button>
           </div>
+          <p>
+            Includes transactions, categories, owed items and repayments, wealth balances,
+            investment activity, import history, preferences, trip savings, and saved rules.
+          </p>
+          <p className="muted small">
+            Temporary import previews and shared market prices are excluded.
+          </p>
+        </Card>
 
-          <Button
-            type="button"
-            variant="primary"
-            loading={isExporting}
-            requiresOnline
-            onClick={handleDownloadExport}
-            disabled={isExporting}
-          >
-            {isExporting ? 'Preparing export…' : 'Download JSON export'}
-          </Button>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <tbody>
-              <tr>
-                <td>
-                  <strong>Format</strong>
-                </td>
-                <td>JSON</td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Scope</strong>
-                </td>
-                <td>Your authenticated user data only</td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Use</strong>
-                </td>
-                <td>Manual backup, inspection, or future restore/import tooling</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <Card as="section" aria-labelledby="server-recovery-heading">
+          <h2 id="server-recovery-heading">Server recovery</h2>
+          <p>
+            Vault can’t restore this JSON file from the app. To recover the server database,
+            use the HomeServer database backups.
+          </p>
+        </Card>
+      </div>
     </section>
   )
 }

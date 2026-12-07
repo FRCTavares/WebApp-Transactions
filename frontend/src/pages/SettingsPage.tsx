@@ -373,7 +373,7 @@ export function SettingsPage({
 
           <SettingsAction
             icon={Download}
-            title={t('exportBackup')}
+            title={t('export')}
             description={t('exportDescription')}
             onClick={onOpenExport}
           />
