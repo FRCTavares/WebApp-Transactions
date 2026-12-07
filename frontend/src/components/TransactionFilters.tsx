@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { Button } from './ui'
 import { getTransactionCategoryOptions } from '../constants/categories'
 import type {
@@ -41,6 +42,7 @@ type TransactionFiltersProps = {
   categoryOptions: TransactionCategory[]
   onChange: (field: keyof TransactionFilterState, value: string | boolean) => void
   onClear: () => void
+  onExitScope?: () => void
 }
 
 export function TransactionFilters({
@@ -51,18 +53,20 @@ export function TransactionFilters({
   categoryOptions,
   onChange,
   onClear,
+  onExitScope,
 }: TransactionFiltersProps) {
   const [isMobileOpen, setIsMobileOpen] = useState(false)
-  const activeFilterCount = [
-    filters.search,
-    filters.category,
-    filters.source,
-    filters.cashflowType,
-    filters.month,
-    filters.dateFrom,
-    filters.dateTo,
-    filters.showFullyOwed,
-  ].filter(Boolean).length
+  const chips: { field: keyof TransactionFilterState; label: string }[] = []
+  if (filters.search) chips.push({ field: 'search', label: `Search: ${filters.search}` })
+  if (filters.category && !onlyUncategorised) chips.push({ field: 'category', label: filters.category })
+  if (filters.source) chips.push({ field: 'source', label: sourceOptions.find(option => option.value === filters.source)?.label ?? filters.source })
+  if (filters.cashflowType) chips.push({ field: 'cashflowType', label: cashflowTypeOptions.find(option => option.value === filters.cashflowType)?.label ?? filters.cashflowType })
+  if (filters.month) chips.push({ field: 'month', label: filters.month })
+  if (filters.dateFrom) chips.push({ field: 'dateFrom', label: `From ${filters.dateFrom}` })
+  if (filters.dateTo) chips.push({ field: 'dateTo', label: `To ${filters.dateTo}` })
+  if (filters.showFullyOwed && !isBatchReview) chips.push({ field: 'showFullyOwed', label: direction === 'in' ? 'Fully allocated repayments' : 'Fully owed' })
+  const scope = isBatchReview ? 'Import batch' : onlyUncategorised ? 'Uncategorised this month' : null
+  const activeFilterCount = chips.length
 
   return (
     <section
@@ -80,11 +84,28 @@ export function TransactionFilters({
           type="button"
           size="sm"
           variant="ghost"
+          aria-expanded={isMobileOpen}
           onClick={() => setIsMobileOpen((isOpen) => !isOpen)}
         >
           {isMobileOpen ? 'Hide' : 'Show'}
         </Button>
       </div>
+
+      {(scope || chips.length > 0) && (
+        <div className="transaction-filter-chips" aria-label="Active filters">
+          {scope && (
+            <Button type="button" size="sm" iconRight={X} aria-label={`Remove filter: ${scope}`} onClick={onExitScope}>
+              {scope}
+            </Button>
+          )}
+          {chips.map(({ field, label }) => (
+            <Button key={field} type="button" size="sm" iconRight={X} aria-label={`Remove filter: ${label}`}
+              onClick={() => onChange(field, field === 'showFullyOwed' ? false : '')}>
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <div className="transaction-filter-body">
         <div className="transaction-filter-main">

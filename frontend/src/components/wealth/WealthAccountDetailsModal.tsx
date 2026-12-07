@@ -21,6 +21,7 @@ type WealthAccountDetailsModalProps = {
   renderAccountBalanceCell: (
     account: WealthAccount,
     latestSnapshot: WealthSnapshot | undefined,
+    beforeAction?: () => void,
   ) => ReactNode
 }
 
@@ -168,8 +169,7 @@ export function WealthAccountDetailsModal({
                 </div>
 
                 <div className="wealth-subaccount-balance wealth-modal-balance">
-                  {renderAccountBalanceCell(account, latestSnapshot)}
-                  <span>{latestSnapshot ? formatDate(latestSnapshot.snapshot_date) : 'No snapshot'}</span>
+                  {renderAccountBalanceCell(account, latestSnapshot, onClose)}
                 </div>
 
                 <Badge tone={account.is_active ? 'positive' : 'neutral'}>

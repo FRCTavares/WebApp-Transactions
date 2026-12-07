@@ -32,7 +32,6 @@ import {
   downloadBlob,
   getExportFilename,
   getFormStateFromTransaction,
-  getInitialFilterState,
   getInitialFormState,
   getMonthDateRange,
   getRemainingOwedAmount,
@@ -46,13 +45,13 @@ const BATCH_PAGE_SIZE = 100
 export function TransactionsPage() {
   const { monthKey } = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
-  const currentSearchParams = useRef(searchParams)
   const batchParam = searchParams.get('batch')
   const isBatchReview = batchParam !== null
   const batchId = getImportBatchId(batchParam)
   const onlyUncategorised = searchParams.get('uncategorised') === 'true'
   const isMonthlyReview = !isBatchReview && onlyUncategorised
   const isPaginatedReview = isBatchReview || isMonthlyReview
+  const periodMonth = getFiltersFromUrl(searchParams).month || monthKey
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [bulkCategory, setBulkCategory] = useState('')
   const [isSavingCategories, setIsSavingCategories] = useState(false)
@@ -71,10 +70,6 @@ export function TransactionsPage() {
   }, [])
 
   useEffect(() => {
-    currentSearchParams.current = searchParams
-  }, [searchParams])
-
-  useEffect(() => {
     if (batchId === null) return
     let active = true
     getImportBatch(batchId).then((value) => {
@@ -87,8 +82,8 @@ export function TransactionsPage() {
   const [filters, setFilters] = useState<TransactionFilterState>(() =>
     getFiltersFromUrl(searchParams),
   )
-  const [form, setForm] = useState<TransactionFormState>(() => getInitialFormState(direction, monthKey))
-  const [editForm, setEditForm] = useState<TransactionFormState>(() => getInitialFormState(direction, monthKey))
+  const [form, setForm] = useState<TransactionFormState>(() => getInitialFormState(direction, periodMonth))
+  const [editForm, setEditForm] = useState<TransactionFormState>(() => getInitialFormState(direction, periodMonth))
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -222,12 +217,27 @@ export function TransactionsPage() {
   }
 
   useEffect(() => {
+    if (filterTimerRef.current !== null) {
+      window.clearTimeout(filterTimerRef.current)
+      filterTimerRef.current = null
+    }
     const timeoutId = window.setTimeout(() => {
-      const initialFilters = getFiltersFromUrl(currentSearchParams.current)
+      const current = getFiltersFromUrl(searchParams)
+      setFilters(current)
+      setBatchPage(0)
+      loadTransactions(current, 0)
+    }, 0)
+    return () => {
+      window.clearTimeout(timeoutId)
+      listRequest.current += 1
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, monthKey])
 
-      setForm(getInitialFormState(direction, monthKey))
-      setEditForm(getInitialFormState(direction, monthKey))
-      setFilters(initialFilters)
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setForm(getInitialFormState(direction, periodMonth))
+      setEditForm(getInitialFormState(direction, periodMonth))
       setError(null)
       setDataWarning(null)
       setIsTransactionsLoading(true)
@@ -240,9 +250,6 @@ export function TransactionsPage() {
       setIsDeletePreviewLoading(false)
       resetCreateOwedAndRepaymentState()
 
-      setBatchPage(0)
-      loadTransactions(initialFilters, 0)
-
       listTransactionCategories({ active_only: true, limit: 500 })
         .then(setCategoryOptions)
         .catch(() => {
@@ -252,10 +259,9 @@ export function TransactionsPage() {
 
     return () => {
       window.clearTimeout(timeoutId)
-      listRequest.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [direction, monthKey, onlyUncategorised])
+  }, [direction, periodMonth, onlyUncategorised])
 
   function updateForm(field: keyof TransactionFormState, value: string) {
     setForm((currentForm) => ({
@@ -265,7 +271,7 @@ export function TransactionsPage() {
   }
 
   function resetCreateFormState() {
-    setForm(getInitialFormState(direction, monthKey))
+    setForm(getInitialFormState(direction, periodMonth))
     resetCreateOwedAndRepaymentState()
   }
 
@@ -291,9 +297,16 @@ export function TransactionsPage() {
     )
   }
 
+  function selectActivityMonth(month: string) {
+    if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
+    const next = { ...filters, month }
+    setFilters(next)
+    applyFilters(next)
+  }
+
   function clearFilters() {
     if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
-    const initialFilters = getInitialFilterState(direction)
+    const initialFilters = { ...getFiltersFromUrl(new URLSearchParams()), month: filters.month }
     setFilters(initialFilters)
     applyFilters(initialFilters)
   }
@@ -303,8 +316,6 @@ export function TransactionsPage() {
     if (batchParam !== null) nextParams.set('batch', batchParam)
     if (onlyUncategorised) nextParams.set('uncategorised', 'true')
     setSearchParams(nextParams, { replace: true })
-    setBatchPage(0)
-    loadTransactions(next, 0)
   }
 
   function changeDirection(nextDirection: Direction) {
@@ -362,6 +373,14 @@ export function TransactionsPage() {
     if (checked) next.set('uncategorised', 'true')
     else next.delete('uncategorised')
     setSearchParams(next, { replace: true })
+  }
+
+  function exitReviewScope() {
+    if (filterTimerRef.current !== null) window.clearTimeout(filterTimerRef.current)
+    const next = new URLSearchParams(searchParams)
+    next.delete('batch')
+    next.delete('uncategorised')
+    setSearchParams(next)
   }
 
   function changeBatchPage(page: number) {
@@ -444,7 +463,7 @@ export function TransactionsPage() {
 
   function cancelEdit() {
     setEditingTransaction(null)
-    setEditForm(getInitialFormState(direction, monthKey))
+    setEditForm(getInitialFormState(direction, periodMonth))
   }
 
   async function saveEditFromForm() {
@@ -643,7 +662,9 @@ export function TransactionsPage() {
     onResetCreateForm: resetCreateFormState,
     onSetCreateFormOpen: setIsCreateFormOpen,
     onFilterChange: updateFilters,
+    onSelectMonth: selectActivityMonth,
     onClearFilters: clearFilters,
+    onExitReviewScope: exitReviewScope,
     onCreateSubmit: handleCreateTransactionSubmit,
     onFormChange: updateForm,
     onToggleCreateOwed: (isEnabled: boolean) => toggleCreateOwedEnabled(isEnabled, form.amount),

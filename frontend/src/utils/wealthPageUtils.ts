@@ -268,23 +268,16 @@ export function getPositionMarketValueEur(position: InvestmentPosition) {
   return marketValue * fxRate
 }
 
-export function getDerivedInvestmentValue(
-  account: WealthAccount,
-  positions: InvestmentPosition[],
-) {
-  if (account.value_source !== 'investment' || !account.value_reference) {
-    return null
-  }
-  const targetSymbol = account.value_reference.toUpperCase()
-  const matchingPosition = positions.find((position) => {
-    return getInvestmentPositionSymbol(position).includes(targetSymbol)
-  })
+export function getDerivedInvestmentPosition(account: WealthAccount, positions: InvestmentPosition[]) {
+  if (account.value_source !== 'investment' || !account.value_reference) return undefined
 
-  if (!matchingPosition) {
-    return null
-  }
+  const symbol = account.value_reference.toUpperCase()
+  return positions.find((position) => getInvestmentPositionSymbol(position).includes(symbol))
+}
 
-  return getPositionMarketValueEur(matchingPosition)
+export function getDerivedInvestmentValue(account: WealthAccount, positions: InvestmentPosition[]) {
+  const position = getDerivedInvestmentPosition(account, positions)
+  return position ? getPositionMarketValueEur(position) : null
 }
 
 export function formatDerivedOrSnapshotBalance(

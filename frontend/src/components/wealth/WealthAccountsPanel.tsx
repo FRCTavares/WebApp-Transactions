@@ -28,6 +28,7 @@ type WealthAccountsPanelProps = {
   renderAccountBalanceCell: (
     account: WealthAccount,
     latestSnapshot: WealthSnapshot | undefined,
+    beforeAction?: () => void,
   ) => ReactNode
 }
 
@@ -181,7 +182,6 @@ export function WealthAccountsPanel({
 
                     <div className="wealth-account-balance-block">
                       {renderAccountBalanceCell(account, latestSnapshot)}
-                      <span>{latestSnapshot ? formatDate(latestSnapshot.snapshot_date) : 'No snapshot'}</span>
                     </div>
                   </div>
 

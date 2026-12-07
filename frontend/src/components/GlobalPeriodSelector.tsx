@@ -5,10 +5,30 @@ import './GlobalPeriodSelector.css'
  * Month switcher for the pages that are about one month (Dashboard, Transactions).
  * It sits in the page header's actions; "Today" only shows once you have moved away from the current month.
  */
-export function GlobalPeriodSelector() {
-  const { monthKey, setMonthKey, shiftMonth, resetToCurrentMonth } = usePeriod()
-  const now = new Date()
-  const isCurrentMonth = monthKey === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+type GlobalPeriodSelectorProps = {
+  selectedMonth?: string
+  onSelectMonth?: (monthKey: string) => void
+}
+
+export function GlobalPeriodSelector({ selectedMonth, onSelectMonth }: GlobalPeriodSelectorProps = {}) {
+  const period = usePeriod()
+  const monthKey = selectedMonth || period.monthKey
+  const toMonthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+  const currentMonth = toMonthKey(new Date())
+
+  function selectMonth(next: string) {
+    period.setMonthKey(next)
+    onSelectMonth?.(next)
+  }
+
+  function shiftMonth(offset: number) {
+    if (!onSelectMonth) {
+      period.shiftMonth(offset)
+      return
+    }
+    const [year, month] = monthKey.split('-').map(Number)
+    selectMonth(toMonthKey(new Date(year, month - 1 + offset, 1)))
+  }
 
   return (
     <div className="period-switcher" role="group" aria-label="Month">
@@ -19,14 +39,14 @@ export function GlobalPeriodSelector() {
         className="period-switcher-month"
         type="month"
         value={monthKey}
-        onChange={(event) => event.target.value && setMonthKey(event.target.value)}
+        onChange={(event) => event.target.value && selectMonth(event.target.value)}
         aria-label="Selected app period"
       />
       <button type="button" className="period-switcher-step" aria-label="Next month" onClick={() => shiftMonth(1)}>
         ›
       </button>
-      {!isCurrentMonth && (
-        <button type="button" className="period-switcher-today" onClick={resetToCurrentMonth}>
+      {monthKey !== currentMonth && (
+        <button type="button" className="period-switcher-today" onClick={() => onSelectMonth ? selectMonth(currentMonth) : period.resetToCurrentMonth()}>
           Today
         </button>
       )}

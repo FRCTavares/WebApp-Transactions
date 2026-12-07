@@ -865,3 +865,9 @@
 .wealth-table-wrap .table-action-group .ui-icon-button-danger {
   color: var(--color-negative);
 }
+
+.wealth-balance-status {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+}

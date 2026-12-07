@@ -10,6 +10,9 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Expand compact mobile Activity rows to see details and actions. Show removable filters and restore the active query on navigation.
+- Show balance sources and available dates in Wealth. Open the correct account’s snapshot form from Update balance, including same-day edits.
+
 - Carry the Dashboard’s cash-flow colors into the amounts, and use blue to identify the selected month and Owed shortcut.
 
 - Use a flat Dashboard summary surface and align both top cards on desktop.

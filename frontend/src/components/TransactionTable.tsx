@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   ChevronsUpDown,
   HandCoins,
   Pencil,
@@ -276,7 +277,8 @@ export function TransactionTable({
                   className={getMobileCardClassName(transaction)}
                 >
                 {selectionBox(transaction)}
-                <div className="transaction-mobile-card-main">
+                <details name="activity-transaction" className="transaction-mobile-details">
+                <summary className="transaction-mobile-card-main">
                   <div>
                     <strong>{transaction.description}</strong>
                     <p>
@@ -312,7 +314,8 @@ export function TransactionTable({
                       </span>
                     )}
                   </div>
-                </div>
+                  <Icon icon={ChevronDown} size={16} className="disclosure-chevron" aria-hidden="true" />
+                </summary>
 
                 <div className="transaction-mobile-card-meta">
                   <Badge tone={getCashflowTone(transaction.cashflow_type)} size="sm">
@@ -327,6 +330,8 @@ export function TransactionTable({
                     <Badge tone="neutral" size="sm">{formatSource(transaction.source)}</Badge>
                   )}
                 </div>
+
+                {transaction.notes && <p className="transaction-mobile-raw muted small">{transaction.notes}</p>}
 
                 {transaction.raw_description && transaction.raw_description !== transaction.description && (
                   <p className="transaction-mobile-raw muted small">
@@ -373,6 +378,7 @@ export function TransactionTable({
                     )}
                   </div>
                 )}
+                </details>
                 </article>
               )
             })
