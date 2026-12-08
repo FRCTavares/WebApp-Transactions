@@ -10,6 +10,8 @@ that's generated. The current running build's commit is shown in
 
 ## Unreleased
 
+- Update frontend build and test dependencies to patched versions.
+
 - Update React Router and frontend tooling dependencies to patched versions.
 
 - Show new, already imported, and invalid or blocked rows separately in Import preview, with actions for resolving them.
